@@ -18,7 +18,7 @@ function showLayout() {
   const offsets = mode & 2;
   buttons.forEach((btn, i) => btn.setAttribute("aria-pressed", String(i === mode)));
   el("countryHead").textContent = ids ? "Country ID" : "Country";
-  el("timeHead").textContent = offsets ? "Offset (ms)" : "Unix time (ms)";
+  el("timeHead").textContent = offsets ? "ms into January" : "Unix time (ms)";
   el("preview").replaceChildren();
   el("displayRows").replaceChildren();
   const labels = [...new Set(sample.map(row => row[1]))];
@@ -47,8 +47,10 @@ function showLayout() {
     ? "Dictionary for these rows · 0 = United Kingdom, 1 = Australia. Each ID takes one byte."
     : "Each country occupies a 24-byte string slot, even when the name repeats.";
   el("origin").textContent = offsets
-    ? "Shared start · 1 Jan 2026 UTC = 1767225600000 ms. Add the offset to get the original timestamp."
-    : "Each timestamp stores all eight bytes of milliseconds since the Unix epoch.";
+    ? "Midnight on 1 January UTC is zero. Sarah’s 1500 means 1.5 seconds into January, at 00:00:01.500. Each order needs just 4 bytes for the time."
+    : "Sarah’s 1767225601500 counts milliseconds since 1 January 1970 UTC. Each timestamp takes 8 bytes. Switch on time offsets to count from the start of this month.";
+  el("monthRange").hidden = !offsets;
+  el("monthFill").style.width = (31 * dayMs / 2 ** 32 * 100) + "%";
   const width = 64 - (ids ? 23 : 0) - (offsets ? 4 : 0);
   el("fill").style.width = (width / 64 * 100) + "%";
   el("rowBytes").textContent = width + " B";

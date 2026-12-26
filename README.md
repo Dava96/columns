@@ -26,7 +26,7 @@ A shop opens its January sales export in a desktop app. The file is already in m
 The app knows two things about the export that Blood can’t infer from an `Order`.
 
 - **Countries repeat.** The shop ships to eight countries. Store each distinct name once and keep a one-byte ID on each order.
-- **Every timestamp falls within one month.** Store the number of milliseconds since midnight on 1 January UTC. Even a 31-day month fits in a `u32`.
+- **Every timestamp falls within one month.** Store the start of January once. Each order needs only the milliseconds elapsed since then.
 
 Customer names can vary freely. Both `customer` and `cents` keep their default vectors.
 
@@ -60,11 +60,15 @@ assert count_before(orders, "United Kingdom", WEEK) == 2
 
 The application supplies [`count_before`](examples/sales/src/main.blood). Columns generates the storage and accessors. It doesn’t automatically rewrite an existing filter. With both providers, the three rows are stored like this.
 
-| Customer | Country ID | Offset (ms) | Cents |
+| Customer | Country ID | Milliseconds into January | Cents |
 | --- | ---: | ---: | ---: |
 | David | 0 | 0 | 4200 |
 | Sarah | 0 | 1500 | 1850 |
 | James | 1 | 3000 | 9400 |
+
+**Sarah’s `1500` means 1.5 seconds into January.** Midnight on 1 January 2026 UTC is zero. Sarah placed her order at `00:00:01.500` that morning.
+
+January is as long as a month gets. It contains 31 × 24 × 60 × 60 × 1,000 = **2,678,400,000 milliseconds**. The last millisecond has offset `2,678,399,999`, well below the `u32` maximum of `4,294,967,295`. So every month fits, and each timestamp takes **4 bytes instead of 8**.
 
 The dictionary maps `United Kingdom` to `0` and `Australia` to `1`. The filter looks up the country once, then scans only IDs and offsets. It counts ID `0` with an offset below `604800000` ms. The start of 8 January is excluded.
 
