@@ -1,0 +1,49 @@
+namespace shop
+
+// Keep an ordinary vector as the reference. Recompute the total from
+// scratch, independently of the incremental update logic in Fulfilment.
+priv fn check_rows(rows: Dashboard.Rows, model: Vec<Order>, step: u64) needs { std.r#test.Asserts } {
+    std.r#test.assert_msg(rows.len() == model.len(), "wrong length at step $step")
+    let count = 0u64
+    for i in 0..model.len() {
+        let expected = model[i]
+        if expected.fulfilled { count += 1 }
+        let same = rows.get(i) is .Some(r) && r.quantity == expected.quantity
+            && r.fulfilled == expected.fulfilled && r.cents == expected.cents
+        std.r#test.assert_msg(same, "wrong row at step $step, index $i")
+    }
+    std.r#test.assert_msg(rows.view_of().fulfilled.completed() == count, "wrong count at step $step")
+}
+
+test "dashboard edits match a vector" (seed: u64) {
+    let t = std.tape.fresh(seed)
+    let rows = Dashboard.new(capacity: t.pick(8))
+    let model: Vec<Order> = []
+    check_rows(rows,model,0)
+    for step in 1..129 {
+        let action = t.pick(16)
+        let i = t.pick(model.len() + 1)
+        let row = Order { quantity: t.pick(300), fulfilled: t.pick(2) == 1, cents: step }
+        let allowed = row.quantity <= 255
+        let present = i < model.len()
+        if action < 7 {
+            let accepted = if action < 3 { rows.push_owned(move row) } else { rows.push(row) }
+            std.r#test.assert_msg(accepted == allowed, "wrong push result at step $step")
+            if allowed { model.push(row) }
+        } else if action < 12 {
+            std.r#test.assert_msg(rows.set(i,row) == (present && allowed), "wrong set result at step $step")
+            if present && allowed { model[i] = row }
+        } else if action < 15 {
+            std.r#test.assert_msg(rows.swap_remove(i) == present, "wrong removal result at step $step")
+            if present {
+                let last = model.len() - 1
+                if i != last { model[i] = model[last] }
+                model.truncate(last)
+            }
+        } else {
+            rows.clear()
+            model.clear()
+        }
+        check_rows(rows,model,step)
+    }
+}

@@ -1,0 +1,4 @@
+Package {
+    name: "quickstart", src: "src", entry: "shop.main", caps: [],
+    deps: [Dep { name: "columns", source: .Path { path: "../.." } }]
+}

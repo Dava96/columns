@@ -1,0 +1,428 @@
+namespace columns
+
+@deriver(columns.derive_table, outputs: [
+    "struct {T}.Row", "fn {T}.len", "fn {T}.push", "fn {T}.get",
+    "fn {T}.set", "fn {T}.swap_remove", "fn {T}.clear"
+], uses: [columns.size, columns.accepts, columns.add, columns.write, columns.read, columns.erase, columns.reset, std.Option])
+pub trait Table {}
+
+pub struct Options { with_capacity: bool = false, config: str = "" }
+
+/// Derive vectors directly on a row. Order.rows(capacity: 1000) returns Order.Rows.
+/// To choose providers while keeping Order unchanged, use columns.Layout.
+@deriver(columns.derive_rows, attrs: columns.Options, outputs: [
+    "struct {T}.Rows.Options", "fn {T}.rows",
+    "struct {T}.Rows", "struct {T}.Rows.View", "fn {T}.Rows.view_of", "fn {T}.Rows.new", "fn {T}.Rows.len", "fn {T}.Rows.push", "fn {T}.Rows.push_owned",
+    "fn {T}.Rows.rejected_field", "fn {T}.Rows.get", "fn {T}.Rows.set", "fn {T}.Rows.swap_remove", "fn {T}.Rows.clear"
+], uses: [
+    columns.make, columns.configure, columns.storage, columns.slot, std.Vec.view_of, columns.Slot,
+    columns.size, columns.accepts, columns.add, columns.write, columns.read, columns.erase, columns.reset,
+    std.Option, std.Vec, std.Vec.with_capacity, std.Vec.push, std.Vec.len, std.Vec.clear,
+    columns.append, columns.replace, columns.at, columns.remove_at
+])
+pub trait SoA {}
+
+@budget(max_steps: 2000000)
+pub fn derive_rows(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { generate(s, .Row)? } catch {
+        std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason }
+    }
+}
+
+/// Generate a separate logical Row from a declaration with Stored<T,C> fields.
+/// For an existing application type, use columns.Layout.
+@deriver(columns.derive_schema, attr_owner: columns.SoA, outputs: [
+    "struct {T}.Row", "struct {T}.Rows.Options", "fn {T}.rows",
+    "struct {T}.Rows", "struct {T}.Rows.View", "fn {T}.Rows.view_of", "fn {T}.Rows.new", "fn {T}.Rows.len", "fn {T}.Rows.push", "fn {T}.Rows.push_owned",
+    "fn {T}.Rows.rejected_field", "fn {T}.Rows.get", "fn {T}.Rows.set", "fn {T}.Rows.swap_remove", "fn {T}.Rows.clear"
+], uses: [
+    columns.make, columns.configure, columns.storage, columns.slot, std.Vec.view_of, columns.Slot,
+    columns.size, columns.accepts, columns.add, columns.write, columns.read, columns.erase, columns.reset,
+    std.Option, std.Vec, std.Vec.with_capacity, std.Vec.push, std.Vec.len, std.Vec.clear,
+    columns.append, columns.replace, columns.at, columns.remove_at
+])
+pub trait Schema {}
+
+@budget(max_steps: 2000000)
+pub fn derive_schema(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { generate(s, .Schema)? } catch {
+        std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason }
+    }
+}
+
+/// Derive a collection for an existing row type. Start with row: Order.
+/// List only overrides. Each provider must implement columns.Column for its field type.
+/// Other fields use vectors. Orders.new(capacity: 1000) returns Orders.Rows.
+/// Use blood show --expanded shop.Orders to inspect the quick start example.
+@deriver(columns.derive_layout, attr_owner: columns.SoA, outputs: [
+    "struct {T}.Rows.Options", "fn {T}.new",
+    "struct {T}.Rows", "struct {T}.Rows.View", "fn {T}.Rows.view_of", "fn {T}.Rows.new", "fn {T}.Rows.len", "fn {T}.Rows.push", "fn {T}.Rows.push_owned",
+    "fn {T}.Rows.rejected_field", "fn {T}.Rows.get", "fn {T}.Rows.set", "fn {T}.Rows.swap_remove", "fn {T}.Rows.clear"
+], uses: [
+    columns.make, columns.configure, columns.storage, columns.slot, std.Vec.view_of, columns.Slot,
+    columns.size, columns.accepts, columns.add, columns.write, columns.read, columns.erase, columns.reset,
+    std.Option, std.Vec, std.Vec.with_capacity, std.Vec.push, std.Vec.len, std.Vec.clear,
+    columns.append, columns.replace, columns.at, columns.remove_at
+])
+pub trait Layout {}
+
+@budget(max_steps: 2000000)
+pub fn derive_layout(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { generate(s, .Layout)? } catch {
+        std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason }
+    }
+}
+
+fn param(name: str, ty: std.meta.Ty, mode: std.meta.Convention) -> std.meta.ParamSig {
+    std.meta.ParamSig { name: name.clone(), ty, convention: mode, attrs: [], refined: .None }
+}
+fn method(root: str, op: str, move args: Vec<std.meta.ParamSig>, result: std.meta.Ty, body: std.meta.Expr) -> std.meta.Item {
+    std.meta.Item.Fn { name: root.concat(".").concat(op), params: move args, return_type: result,
+        needs: [], overflow: .Default, body }
+}
+fn init(mut b: std.meta.Builder, def: std.meta.Def, move fields: Vec<std.meta.FieldInit>) -> std.meta.Expr {
+    std.meta.push_expr(mut b, std.meta.ExprNode.StructInit { ty: def, type_args: [], fields: move fields })
+}
+fn optional(mut b: std.meta.Builder, opt: std.meta.Def, ty: std.meta.Ty, ok: std.meta.Expr, value: std.meta.Expr) -> std.meta.Expr {
+    let yes = std.meta.push_expr(mut b, std.meta.ExprNode.EnumInit { ty: opt, type_args: [ty], variant: "Some",
+        fields: [std.meta.FieldInit { name: "value", value }] })
+    let no = std.meta.push_expr(mut b, std.meta.ExprNode.EnumInit { ty: opt, type_args: [ty], variant: "None", fields: [] })
+    quote { if $ok { $yes } else { $no } }
+}
+fn named(mut b: std.meta.Builder, def: std.meta.Def, move args: Vec<std.meta.Ty>) -> std.meta.Ty {
+    std.meta.push_ty(mut b,std.meta.TyNode.Named { def, args: move args })
+}
+
+fn invoke(mut b: std.meta.Builder, s: std.meta.Schema, types: Vec<std.meta.Ty>, op: str, move args: Vec<std.meta.CallArg>) -> std.meta.Expr fails { std.meta.Refused } {
+    let callee = std.meta.declared_use(s,if op.starts_with("std.") { op.clone() } else { "columns.".concat(op) })?
+    std.meta.push_expr(mut b, std.meta.ExprNode.Call { callee, type_args: types.clone(), has_member: false, member: "", args: move args })
+}
+@derive(Copy)
+priv enum Source { Row, Layout, Slots, Schema }
+
+// Reflect the named provider field to get both the option name and its type.
+priv fn configuration(s: std.meta.Schema, def: std.meta.Def, key: str) -> std.meta.Ty fails { std.meta.Refused } {
+    if std.meta.def_info(s,def).shape is .Struct { fields, .. } {
+        for f in fields { if f.name == key { return f.ty } }
+    }
+    fail std.meta.Refused { field: key.clone(), reason: "config must name a provider field" }
+}
+
+priv fn marker(s: std.meta.Schema, f: std.meta.Field) -> Option<std.meta.Ty> {
+    if std.meta.ty_node(s,f.ty) is .Named { def, args }
+        && std.meta.def_info(s,def).path == "columns.Using" && args.len() == 1 {
+        return .Some(args[0])
+    }
+    .None
+}
+
+priv fn generate(s: std.meta.Schema, source: Source) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let ordinary = !(source is .Slots)
+    let declared = source is .Schema
+    let separate = source is .Layout
+    if !(std.meta.def_info(s,s.target).shape is .Struct { linear: false, .. }) {
+        fail std.meta.Refused { field: "", reason: "expected a non-linear struct" }
+    }
+    let schema = s.fields()
+
+    let row_def = s.target
+    let overrides: Map<str,std.meta.Ty> = Map.new()
+    if separate {
+        if schema.len() == 0 || schema[0].name != "row" {
+            fail std.meta.Refused { field: "", reason: "start the layout with row: YourRowType" }
+        }
+        let .Named { def, args } = std.meta.ty_node(s,schema[0].ty) else {
+            fail std.meta.Refused { field: "row", reason: "expected a concrete struct type" }
+        }
+        if args.len() != 0 || !(std.meta.def_info(s,def).shape is .Struct { linear: false, .. }) {
+            fail std.meta.Refused { field: "row", reason: "expected a concrete non-linear struct" }
+        }
+        if schema[0].attrs.len() != 0 {
+            fail std.meta.Refused { field: "row", reason: "specify an unannotated row type" }
+        }
+
+        row_def = def
+        for i in 1..schema.len() {
+            let spec = schema[i]
+            if spec.attrs.len() != 0 {
+                fail std.meta.Refused { field: spec.name.clone(), reason: "specify a provider type on a layout override" }
+            }
+            overrides.insert(spec.name.clone(),spec.ty)
+        }
+    }
+    let .Struct { fields, .. } = std.meta.def_info(s,row_def).shape else {
+        fail std.meta.Refused { field: "", reason: "expected a row struct" }
+    }
+    if ordinary {
+        for spec in fields {
+            if marker(s,spec) is .Some(provider) {
+                if spec.default is .Required {
+                    fail std.meta.Refused { field: spec.name.clone(), reason: "give the storage marker a default of = .{}" }
+                }
+                let key = std.text.strip_suffix(spec.name,"_storage") ?? ""
+                let found = for f in fields { if f.name == key && marker(s,f) is .None { break true } } else { false }
+                if !found { fail std.meta.Refused { field: spec.name.clone(), reason: "name the marker <field>_storage for an existing row field" } }
+                if !separate { overrides.insert(key,provider) }
+            }
+        }
+    }
+    if separate {
+        for i in 1..schema.len() {
+            let found = for f in fields { if f.name == schema[i].name && marker(s,f) is .None { break true } } else { false }
+            if !found {
+                let names = ""
+                for f in fields {
+                    if marker(s,f) is .None {
+                        if names.len() > 0 { names.push(", ") }
+                        names.push(f.name)
+                    }
+                }
+                fail std.meta.Refused { field: schema[i].name.clone(),
+                    reason: "no matching field on the row ".concat(std.meta.def_info(s,row_def).name).concat(". Choose one of ").concat(names) }
+            }
+        }
+    }
+    let layout = std.meta.layout(s,row_def)
+    if fields.len() == 0 { fail std.meta.Refused { field: "", reason: "empty table" } }
+    let name = std.meta.def_info(s,s.target).name.clone()
+    let root = if ordinary { name.concat(".Rows") } else { name.clone() }
+    let b = std.meta.builder(s)
+    let generated = std.meta.push_ty(mut b,std.meta.TyNode.Emitted { item: 0u64 })
+    let original = named(mut b,row_def,[])
+    // In a storage schema, item 2 is the plain row following Rows and View.
+    let logical = if declared { std.meta.push_ty(mut b,std.meta.TyNode.Emitted { item: 2u64 }) }
+        else if ordinary { original } else { generated }
+    let row_type = if declared { std.meta.emitted_def(2) } else if ordinary { row_def } else { std.meta.emitted_def(0) }
+    let row_fields: Vec<std.meta.StructField> = []
+    let table = if ordinary { generated } else { original }
+    let wide = std.meta.u64_ty(mut b)
+    let boolean = std.meta.push_ty(mut b,std.meta.TyNode.Bool)
+    let unit = std.meta.push_ty(mut b,std.meta.TyNode.Unit)
+    let opt = std.meta.declared_use(s,"std.Option")?
+
+    let opt_row = named(mut b,opt,[logical])
+    let values: Vec<std.meta.StructField> = []
+    let decoded: Vec<std.meta.FieldInit> = []
+    let adds: Vec<std.meta.Expr> = []
+    let bindings: Vec<std.meta.PatField> = []
+    let transfers: Vec<std.meta.Expr> = []
+    let edits: Vec<std.meta.Expr> = []
+    let removes: Vec<std.meta.Expr> = []
+    let clears: Vec<std.meta.Expr> = []
+    let options: Vec<std.meta.StructField> = [
+        std.meta.StructField { name: "capacity", ty: wide, default: .Some(quote { 0u64 }) }
+    ]
+    let config = std.meta.param(mut b,0)
+    let capacity = std.meta.field_expr(mut b,config,"capacity")
+    let ctor_args: Vec<std.meta.CallArg> = [std.meta.read_arg(capacity)]
+    let consumes = false
+    let params: Vec<std.meta.ParamSig> = [param("capacity",wide,.Read)]
+    let projected: Vec<std.meta.StructField> = []
+    let views: Vec<std.meta.FieldInit> = []
+    let initial: Vec<std.meta.FieldInit> = []
+    let obj = std.meta.param(mut b,0)
+    let one = std.meta.param(mut b,1)
+    let two = std.meta.param(mut b,2)
+    let length = quote { 0u64 }
+    // Build both validation expressions separately from the mutation blocks.
+    let checks: Vec<std.meta.Expr> = []
+    let labels: Vec<std.meta.Expr> = []
+    let can_add = quote { true }
+    let can_set = quote { true }
+    for i in 0..fields.len() {
+        let f = fields[i]
+        if !declared && std.meta.ty_node(s,f.ty) is .Named { def, .. }
+            && std.meta.def_info(s,def).path == "columns.Stored" {
+            fail std.meta.Refused { field: f.name.clone(), reason: "use @derive(columns.Schema) with Stored<T,C>" }
+        }
+        let field_ty = f.ty
+        if declared {
+            if f.private || !(f.default is .Required) || f.refined is .Some(_) || marker(s,f) is .Some(_) {
+                fail std.meta.Refused { field: f.name.clone(), reason: "schema fields must be public, unrefined and required; use Stored<T,C> for a provider" }
+            }
+            if std.meta.ty_node(s,f.ty) is .Named { def, args: storage }
+                && std.meta.def_info(s,def).path == "columns.Stored" && storage.len() == 2 {
+                field_ty = storage[0]
+                overrides.insert(f.name.clone(),storage[1])
+            }
+            row_fields.push(std.meta.StructField { name: f.name.clone(), ty: field_ty })
+        }
+        if f.attrs.len() != 0 {
+            fail std.meta.Refused { field: f.name.clone(), reason: "with_capacity belongs on a provider struct, as does config" }
+        }
+        if i < layout.fields.len() && layout.fields[i] != 0u32 {
+            fail std.meta.Refused { field: f.name.clone(), reason: "column storage cannot preserve field @align" }
+        }
+        if ordinary && marker(s,f) is .Some(_) { continue }
+        let col = std.meta.field_expr(mut b,obj,f.name)
+        let arg = std.meta.field_expr(mut b,one,f.name)
+        let replacement = std.meta.field_expr(mut b,two,f.name)
+        let r = std.meta.read_arg(col)
+        let m = std.meta.inout_arg(col)
+        let index = std.meta.read_arg(one)
+        let local_name = std.meta.numbered("__value_",i)
+        let value = std.meta.local(mut b,local_name)
+
+        let args: Vec<std.meta.Ty> = []
+        if ordinary {
+            let bind = std.meta.push_pat(mut b,std.meta.PatNode.Bind { name: local_name.clone() })
+            bindings.push(std.meta.PatField { name: f.name.clone(), pat: bind })
+            let override_ty = overrides.lookup_str(f.name)
+            let cap = std.meta.read_arg(obj)
+            if override_ty is .None {
+                let vec = named(mut b,std.meta.declared_use(s,"std.Vec")?,[field_ty])
+                values.push(std.meta.StructField { name: f.name.clone(), ty: vec, private: true })
+                let slice = std.meta.push_ty(mut b,std.meta.TyNode.Slice { elem: field_ty })
+                projected.push(std.meta.StructField { name: f.name.clone(), ty: slice })
+                let view = invoke(mut b,s,[field_ty],"std.Vec.view_of",[r])?
+                views.push(std.meta.FieldInit { name: f.name.clone(), value: view })
+                let empty = invoke(mut b,s,[field_ty],"std.Vec.with_capacity",[cap])?
+                initial.push(std.meta.FieldInit { name: f.name.clone(), value: empty })
+                if values.len() == 1 { length = invoke(mut b,s,[field_ty],"std.Vec.len",[r])? }
+                let elem = invoke(mut b,s,[field_ty],"at",[r,index])?
+                decoded.push(std.meta.FieldInit { name: f.name.clone(), value: elem })
+                let moved = std.meta.CallArg { convention: .Move, value }
+                transfers.push(invoke(mut b,s,[field_ty],"std.Vec.push",[m,moved])?)
+                adds.push(invoke(mut b,s,[field_ty],"append",[m,std.meta.read_arg(arg)])?)
+                edits.push(invoke(mut b,s,[field_ty],"replace",[m,index,std.meta.read_arg(replacement)])?)
+                removes.push(invoke(mut b,s,[field_ty],"remove_at",[m,index])?)
+                clears.push(invoke(mut b,s,[field_ty],"std.Vec.clear",[m])?)
+                continue
+            }
+            let .Some(provider) = override_ty else { fail std.meta.Refused { field: f.name.clone(), reason: "expected provider" } }
+            args.push(field_ty)
+            args.push(provider)
+            let slot_ty = named(mut b,std.meta.declared_use(s,"columns.Slot")?,args.clone())
+            values.push(std.meta.StructField { name: f.name.clone(), ty: slot_ty, private: true })
+            let borrow = std.meta.push_ty(mut b,std.meta.TyNode.View { elem: provider })
+            projected.push(std.meta.StructField { name: f.name.clone(), ty: borrow })
+            let view = invoke(mut b,s,args,"storage",[r])?
+            views.push(std.meta.FieldInit { name: f.name.clone(), value: view })
+            let empty = {
+                let value = std.meta.param(mut b,params.len().to_u32())
+                let key = f.name.concat("_storage")
+                params.push(param(key,provider,.Move))
+
+                let auto = false
+                let configured: Option<std.meta.Ty> = .None
+                let option = ""
+                if std.meta.ty_node(s,provider) is .Named { def, .. } {
+                    let attrs = std.meta.def_attrs(s,def)
+                    auto = std.meta.attr_bool(attrs,"with_capacity")?
+                    if std.meta.has_attr(attrs,"config")? {
+                        if auto { fail std.meta.Refused { field: f.name.clone(), reason: "choose config or with_capacity" } }
+                        let setting = std.meta.attr_str(attrs,"config","")?
+                        configured = .Some(configuration(s,def,setting)?)
+                        option = f.name.concat("_").concat(setting)
+                    }
+                }
+                let storage = if configured is .Some(ty) {
+                    options.push(std.meta.StructField { name: option.clone(), ty })
+                    let arg = std.meta.field_expr(mut b,config,option)
+                    invoke(mut b,s,[ty,provider],"configure",[std.meta.read_arg(arg),std.meta.read_arg(capacity)])?
+                } else if auto {
+                    invoke(mut b,s,[provider],"make",[std.meta.read_arg(capacity)])?
+                } else {
+                    options.push(std.meta.StructField { name: key.clone(), ty: provider })
+                    consumes = true
+                    std.meta.field_expr(mut b,config,key)
+                }
+                ctor_args.push(std.meta.CallArg { convention: .Move, value: storage })
+                invoke(mut b,s,args,"slot",[std.meta.CallArg { convention: .Move, value }])?
+            }
+            initial.push(std.meta.FieldInit { name: f.name.clone(), value: empty })
+        } else {
+            let .Named { def, args: types } = std.meta.ty_node(s,f.ty) else { fail std.meta.Refused { field: f.name.clone(), reason: "expected Slot<T,C>" } }
+            if types.len() != 2 || std.meta.def_info(s,def).name != "Slot" { fail std.meta.Refused { field: f.name.clone(), reason: "expected Slot<T,C>" } }
+            args = types.clone()
+            values.push(std.meta.StructField { name: f.name.clone(), ty: args[0] })
+        }
+        if values.len() == 1 { length = invoke(mut b,s,args,"size",[r])? }
+        let valid = invoke(mut b,s,args,"accepts",[r,std.meta.read_arg(arg)])?
+        let changed = invoke(mut b,s,args,"accepts",[r,std.meta.read_arg(replacement)])?
+        if ordinary {
+            checks.push(valid)
+            labels.push(std.meta.str_lit(mut b,f.name))
+        }
+        can_add = quote { $can_add && $valid }
+        can_set = quote { $can_set && $changed }
+        let read = invoke(mut b,s,args,"read",[r,index])?
+        decoded.push(std.meta.FieldInit { name: f.name.clone(), value: read })
+        if ordinary { transfers.push(invoke(mut b,s,args,"add",[m,std.meta.read_arg(value)])?) }
+        adds.push(invoke(mut b,s,args,"add",[m,std.meta.read_arg(arg)])?)
+        edits.push(invoke(mut b,s,args,"write",[m,index,std.meta.read_arg(replacement)])?)
+        removes.push(invoke(mut b,s,args,"erase",[m,index])?)
+        clears.push(invoke(mut b,s,args,"reset",[m])?)
+    }
+    let items: Vec<std.meta.Item> = []
+    if ordinary {
+        items.push(std.meta.Item.Struct { name: root.clone(), fields: move values })
+        items.push(std.meta.Item.Struct { name: root.concat(".View"), fields: move projected })
+        if declared {
+            items.push(std.meta.Item.Struct { name: name.concat(".Row"), fields: move row_fields })
+        }
+        let view_ty = std.meta.push_ty(mut b,std.meta.TyNode.Emitted { item: 1u64 })
+        let view = init(mut b,std.meta.emitted_def(1),move views)
+        items.push(method(root,"view_of",[param("data",table,.Read)],view_ty,view))
+        let create = init(mut b,std.meta.emitted_def(0),move initial)
+        let constructor = std.meta.emitted_def(items.len())
+        items.push(method(root,"new",move params,table,create))
+        let config_ty = std.meta.push_ty(mut b,std.meta.TyNode.Emitted { item: items.len() })
+        items.push(std.meta.Item.Struct { name: root.concat(".Options"), fields: move options })
+        let build = std.meta.push_expr(mut b,std.meta.ExprNode.Call {
+            callee: constructor, type_args: [], has_member: false, member: "", args: move ctor_args
+        })
+        let config_param = param("options",config_ty,if consumes { .Move } else { .Read })
+        items.push(method(name,if separate { "new" } else { "rows" },[config_param],table,build))
+    } else {
+        items.push(std.meta.Item.Struct { name: root.concat(".Row"), fields: move values })
+    }
+    let read = param("data",table,.Read)
+    let write = param("data",table,.Inout)
+    let idx = param("index",wide,.Read)
+    let row = param("row",logical,.Read)
+    let ok = quote { $one < $length }
+    let yes = quote { true }
+    let add_body = std.meta.block_tail(mut b,adds,yes)
+    let set_body = std.meta.block_tail(mut b,edits,yes)
+    let del_body = std.meta.block_tail(mut b,removes,yes)
+    let row_value = init(mut b,row_type,move decoded)
+    items.push(method(root,"len",[read.clone()],wide,length))
+    items.push(method(root,"push",[write.clone(),row.clone()],boolean,quote { if $can_add { $add_body } else { false } }))
+    if ordinary {
+        // Explain a rejected value on demand, keeping the write paths unchanged.
+        let text_ty = std.meta.push_ty(mut b,std.meta.TyNode.Str)
+        let result = named(mut b,opt,[text_ty])
+        let reason = std.meta.push_expr(mut b,std.meta.ExprNode.EnumInit {
+            ty: opt, type_args: [text_ty], variant: "None", fields: [] })
+        for j in 0..checks.len() {
+            let k = checks.len() - j - 1
+            let accepted = checks[k]
+            let rejected = std.meta.push_expr(mut b,std.meta.ExprNode.EnumInit {
+                ty: opt, type_args: [text_ty], variant: "Some",
+                fields: [std.meta.FieldInit { name: "value", value: labels[k] }] })
+            reason = quote { if $accepted { $reason } else { $rejected } }
+        }
+        items.push(method(root,"rejected_field",[read.clone(),row.clone()],result,reason))
+
+        // Preflight the intact row before moving out any vector field.
+        let pat = std.meta.push_pat(mut b,std.meta.PatNode.Struct { ty: row_type, fields: move bindings })
+        let body = std.meta.block_tail(mut b,transfers,yes)
+        let arm = std.meta.arm(mut b,pat,body)
+        let moved = std.meta.push_expr(mut b,std.meta.ExprNode.Move { value: one })
+        let transfer = std.meta.match_expr(mut b,moved,[arm])
+        items.push(method(root,"push_owned",[write.clone(),param("row",logical,.Move)],boolean,
+            quote { if $can_add { $transfer } else { false } }))
+    }
+    items.push(method(root,"get",[read.clone(),idx.clone()],opt_row,optional(mut b,opt,logical,ok,row_value)))
+    items.push(method(root,"set",[write.clone(),idx.clone(),row.clone()],boolean,quote { if $ok && $can_set { $set_body } else { false } }))
+    items.push(method(root,"swap_remove",[write.clone(),idx.clone()],boolean,quote { if $ok { $del_body } else { false } }))
+    items.push(method(root,"clear",[write.clone()],unit,std.meta.block_stmts(mut b,clears)))
+    std.meta.DerivePlan.Items { types: b.types, pats: b.pats, exprs: b.exprs, items }
+}
+@budget(max_steps: 1000000)
+pub fn derive_table(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { generate(s, .Slots)? } catch {
+        std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason }
+    }
+}

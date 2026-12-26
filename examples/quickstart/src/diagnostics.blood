@@ -1,0 +1,71 @@
+namespace quantities
+
+test "every accepted byte quantity round trips" {
+    let valid: Vec<u64> = []
+    for i in 0..256 { valid.push(i) }
+    let size = columns.check_codec<u64,u8,Quantity>(valid,[256,std.u64.MAX])?
+    assert size.logical_bytes == 8 && size.stored_bytes == 1
+    assert size.advice() is .None
+}
+
+// This compiles but silently discards the high bit.
+@derive(Copy)
+struct Lossy {}
+impl columns.Codec<u64,u8> for Lossy {
+    fn accepts(x: u64) -> bool { x <= 255 }
+    fn encode(x: u64) -> u8 { (x & 127).to_u8() }
+    fn decode(x: u8) -> u64 { x.to_u64() }
+}
+
+test "a lossy codec identifies the first corrupt sample" {
+    let caught = try {
+        let _ = columns.check_codec<u64,u8,Lossy>([0,127,128,255],[256])?
+        false
+    } catch {
+        columns.CodecError { index, reason } => index == 2 && reason.contains("decode")
+    }
+    assert caught
+}
+
+test "a codec must reject every invalid sample" {
+    let caught = try {
+        let _ = columns.check_codec<u64,u8,Quantity>([1],[256,255])?
+        false
+    } catch {
+        columns.CodecError { index, reason } => index == 1 && reason.contains("allowed")
+    }
+    assert caught
+}
+
+@derive(Copy)
+struct Wide {}
+impl columns.Codec<u64,u64> for Wide {
+    fn accepts(x: u64) -> bool { x <= 255 }
+    fn encode(x: u64) -> u64 { x }
+    fn decode(x: u64) -> u64 { x }
+}
+
+test "an equal width codec gets advice without failing validation" {
+    let size = columns.check_codec<u64,u64,Wide>([0,255],[256])?
+    assert size.advice() is .Some(message) && message.contains("No inline space saving")
+}
+
+test "quick codec smoke test" {
+    columns.assert_codec<u64,u8,Quantity>([0,1,127,128,255],[256,std.u64.MAX])
+}
+
+test "empty samples and unexpected refusals fail the audit" {
+    let empty = try {
+        let _ = columns.check_codec<u64,u8,Quantity>([],[])?
+        false
+    } catch {
+        columns.CodecError { reason, .. } => reason.contains("at least one")
+    }
+    let refused = try {
+        let _ = columns.check_codec<u64,u8,Quantity>([0,256],[])?
+        false
+    } catch {
+        columns.CodecError { index, reason } => index == 1 && reason.contains("rejected")
+    }
+    assert empty && refused
+}

@@ -1,0 +1,47 @@
+namespace quantities
+
+// Only the application decides which quantities are valid.
+@derive(Copy)
+struct Quantity {}
+
+impl columns.Codec<u64,u8> for Quantity {
+    fn accepts(x: u64) -> bool { x <= 255 }
+    fn encode(x: u64) -> u8 { x.to_u8() }
+    fn decode(x: u8) -> u64 { x.to_u64() }
+}
+
+@derive(Copy)
+struct Order { quantity: u64, cents: u64 }
+
+@derive(columns.Layout)
+struct Orders {
+    row: Order,
+    quantity: columns.Encoded<u8,Quantity>,
+}
+
+test "quantities use one byte per row" {
+    let orders = Orders.new(capacity: 8)
+    assert orders.push(.{ quantity: 255, cents: 5 })
+    assert !orders.push(.{ quantity: 256, cents: 6 })
+    assert !orders.set(0, .{ quantity: std.u64.MAX, cents: 9 })
+    assert orders.get(0) is .Some(row) && row.quantity == 255 && row.cents == 5
+    let bytes: [u8] = orders.view_of().quantity.values()
+    assert bytes.len() == 1 && bytes[0] == 255u8
+    assert orders.push_owned(move Order { quantity: 0, cents: 6 })
+    assert orders.set(1, .{ quantity: 7, cents: 8 })
+    assert orders.swap_remove(0)
+    assert orders.get(0) is .Some(last) && last.quantity == 7 && last.cents == 8
+    orders.clear()
+    assert orders.len() == 0 && orders.push(.{ quantity: 0, cents: 1 })
+}
+
+test "explain a rejected write without changing the collection" {
+    let orders = Orders.new(.{})
+    let row = Order { quantity: 256, cents: 5 }
+    assert !orders.push(row)
+    assert orders.rejected_field(row) is .Some(field) && field == "quantity"
+    assert orders.len() == 0
+    let good = Order { quantity: 255, cents: 5 }
+    assert orders.rejected_field(good) is .None
+    assert !orders.set(0,good) && orders.len() == 0
+}

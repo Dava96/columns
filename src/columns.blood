@@ -1,0 +1,58 @@
+namespace columns
+
+/// Storage for one logical field of type T. Start empty and check inputs with accepts.
+/// Add appends one value. Write preserves length. Erase replaces the removed
+/// value with the last one. Reset empties the column for reuse.
+/// Implement WithCapacity or Configured for automatic construction.
+pub trait Column<T> {
+    fn size(c: Self) -> u64
+    fn accepts(c: Self, x: T) -> bool
+    fn add(mut c: Self, x: T)
+    fn write(mut c: Self, i: u64, x: T)
+    fn read(c: Self, i: u64) -> T
+    fn erase(mut c: Self, i: u64)
+    fn reset(mut c: Self)
+}
+
+// Logical value T and physical implementation C are independent.
+pub struct Slot<T,C> { priv column: C }
+pub fn slot<T,C: Column<T>>(move storage: C) -> Slot<T,C> {
+    // A fresh collection always starts with aligned, empty columns.
+    assert storage.size() == 0
+    Slot<T,C> { column: move storage }
+}
+pub fn size<T,C: Column<T>>(x: Slot<T,C>) -> u64 { x.column.size() }
+pub fn accepts<T,C: Column<T>>(x: Slot<T,C>, v: T) -> bool { x.column.accepts(v) }
+pub fn add<T,C: Column<T>>(mut x: Slot<T,C>, v: T) { x.column.add(v) }
+pub fn write<T,C: Column<T>>(mut x: Slot<T,C>, i: u64, v: T) { x.column.write(i,v) }
+pub fn read<T,C: Column<T>>(x: Slot<T,C>, i: u64) -> T { x.column.read(i) }
+pub fn erase<T,C: Column<T>>(mut x: Slot<T,C>, i: u64) { x.column.erase(i) }
+pub fn reset<T,C: Column<T>>(mut x: Slot<T,C>) { x.column.reset() }
+
+pub fn storage<T,C: Column<T>>(x: Slot<T,C>) -> view C from { x } { x.column }
+
+/// Optional constructor for providers whose only input is a capacity hint.
+pub trait WithCapacity {
+    fn with_capacity(capacity: u64) -> Self from {}
+}
+
+pub fn make<C: WithCapacity>(capacity: u64) -> C {
+    WithCapacity.with_capacity<C>(capacity)
+}
+
+// An empty field named <field>_storage carries the type into the schema.
+@derive(Copy)
+pub struct Using<C> {}
+
+/// The provider chooses the configuration type. The layout supplies capacity.
+pub trait Configured<A> {
+    fn configured(arg: A, capacity: u64) -> Self from {}
+}
+
+pub fn configure<A,C: Configured<A>>(arg: A, capacity: u64) -> C {
+    Configured.configured<C>(arg,capacity)
+}
+
+// Declaration only. Schema emits a separate logical row with a plain T field.
+@derive(Copy)
+pub struct Stored<T,C> {}

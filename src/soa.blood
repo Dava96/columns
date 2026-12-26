@@ -1,0 +1,6 @@
+namespace columns
+
+pub fn append<T: std.Clone>(mut v: Vec<T>, x: T) { v.push(x.clone()) }
+pub fn replace<T: std.Clone>(mut v: Vec<T>, i: u64, x: T) { v[i] = x.clone() }
+pub fn at<T: std.Clone>(v: Vec<T>, i: u64) -> T { v[i].clone() }
+pub fn remove_at<T>(mut v: Vec<T>, i: u64) { assert (try v.swap_remove(i)).ok() is .Some(_) }

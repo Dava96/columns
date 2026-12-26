@@ -1,0 +1,65 @@
+namespace declarations
+
+@derive(columns.SoA)
+struct Product {
+    name: str,
+    enabled: bool,
+    price: u32,
+}
+
+test "all fields default to vectors with owned reads and borrowed slices" {
+    let rows = Product.Rows.new(0)
+    assert rows.push(Product { name: "lamp", enabled: true, price: 10 })
+    assert rows.push(Product { name: "book", enabled: false, price: 5 })
+    let view = rows.view_of()
+    let names: [str] = view.name
+    assert names[0] == "lamp" && !view.enabled[1] && view.price[1] == 5
+    let saved = rows.get(0)
+    assert rows.set(1, Product { name: "desk", enabled: true, price: 25 })
+    assert rows.swap_remove(0)
+    assert rows.get(0) is .Some(r) && r.name == "desk" && r.price == 25 && r.enabled
+    rows.clear()
+    assert rows.len() == 0 && saved is .Some(first) && first.name == "lamp"
+}
+
+test "push_owned transfers long strings into vectors" {
+    let rows = Product.Rows.new(0)
+    let item = Product { name: "a name longer than the inline buffer", enabled: true, price: 9 }
+    assert rows.push_owned(move item)
+    assert rows.view_of().name[0] == "a name longer than the inline buffer"
+    rows.clear()
+    assert rows.len() == 0
+}
+
+@derive(columns.SoA)
+struct Line {
+    quantity: u64,
+    priv quantity_storage: columns.Using<columns.Encoded<u8,quantities.Quantity>> = .{},
+}
+
+@derive(columns.Schema)
+struct Shipment {
+    quantity: columns.Stored<u64,columns.Encoded<u8,quantities.Quantity>>,
+}
+
+test "inline provider and storage schema keep the logical quantity" {
+    let lines = Line.rows(capacity: 2)
+    assert lines.push(Line { quantity: 255 })
+    assert !lines.push(Line { quantity: 256 })
+    assert lines.view_of().quantity.values()[0] == 255u8
+    let shipments = Shipment.rows(.{})
+    assert shipments.push_owned(move Shipment.Row { quantity: 1 })
+    assert shipments.get(0) is .Some(row) && row.quantity == 1
+    assert shipments.rejected_field(.{ quantity: 256 }) is .Some(name) && name == "quantity"
+}
+
+@derive(columns.Table)
+struct Stock { quantity: columns.Slot<u64,columns.Encoded<u8,quantities.Quantity>> }
+
+test "manual slot construction" {
+    let provider = columns.make<columns.Encoded<u8,quantities.Quantity>>(2)
+    let stock = Stock { quantity: columns.slot<u64,columns.Encoded<u8,quantities.Quantity>>(move provider) }
+    assert stock.push(Stock.Row { quantity: 12 })
+    assert stock.get(0) is .Some(row) && row.quantity == 12
+    assert stock.swap_remove(0) && stock.len() == 0
+}

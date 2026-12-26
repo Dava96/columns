@@ -1,0 +1,76 @@
+namespace shop
+
+// A dashboard asks for the number of fulfilled orders after each edit.
+// Keep the flags for row reads and a running count for that query.
+@columns.SoA(with_capacity)
+struct Fulfilment { priv flags: Vec<bool>, priv count: u64 }
+
+impl columns.WithCapacity for Fulfilment {
+    fn with_capacity(n: u64) -> Self {
+        Fulfilment { flags: Vec.with_capacity<bool>(n), count: 0 }
+    }
+}
+
+impl columns.Column<bool> for Fulfilment {
+    fn size(c: Self) -> u64 { c.flags.len() }
+    fn accepts(c: Self, x: bool) -> bool { true }
+
+    fn add(mut c: Self, x: bool) {
+        c.flags.push(x)
+        if x { c.count += 1 }
+    }
+
+    fn write(mut c: Self, i: u64, x: bool) {
+        if c.flags[i] != x {
+            if x { c.count += 1 } else { c.count -= 1 }
+            c.flags[i] = x
+        }
+    }
+
+    fn read(c: Self, i: u64) -> bool { c.flags[i] }
+
+    fn erase(mut c: Self, i: u64) {
+        // Only the removed flag leaves the collection. The moved tail
+        // was already counted at its old position.
+        if c.flags[i] { c.count -= 1 }
+        assert (try c.flags.swap_remove(i)).ok() is .Some(_)
+    }
+
+    fn reset(mut c: Self) { c.flags.clear(); c.count = 0 }
+}
+
+fn Fulfilment.completed(c: Fulfilment) -> u64 { c.count }
+
+// Order is the application struct from main.blood. Quantity is defined in
+// this same application in quantities.blood. The remaining cents use a Vec.
+@derive(columns.Layout)
+struct Dashboard {
+    row: Order,
+    quantity: columns.Encoded<u8,quantities.Quantity>,
+    fulfilled: Fulfilment,
+}
+
+fn dashboard_example() {
+    let orders = Dashboard.new(capacity: 3)
+    assert orders.push(.{ quantity: 1, fulfilled: true, cents: 200 })
+    assert orders.push(.{ quantity: 2, fulfilled: false, cents: 300 })
+    assert orders.push(.{ quantity: 3, fulfilled: true, cents: 400 })
+    assert orders.view_of().fulfilled.completed() == 2
+
+    // A rejected edit must preserve the count, the bytes and the vector.
+    assert !orders.set(0, .{ quantity: 256, fulfilled: false, cents: 0 })
+    let view = orders.view_of()
+    assert view.fulfilled.completed() == 2
+    assert view.quantity.values()[0] == 1u8 && view.cents[0] == 200
+
+    assert orders.swap_remove(1)
+    assert orders.get(1) is .Some(last) && last.quantity == 3 && last.fulfilled
+    assert orders.view_of().fulfilled.completed() == 2
+    assert orders.swap_remove(0) && orders.view_of().fulfilled.completed() == 1
+    orders.clear()
+    assert orders.view_of().fulfilled.completed() == 0
+    assert orders.push(.{ quantity: 0, fulfilled: false, cents: 100 })
+    assert orders.view_of().fulfilled.completed() == 0
+}
+
+test "dashboard combines a codec and a stateful column" { dashboard_example() }

@@ -1,0 +1,22 @@
+namespace shop
+
+@derive(Copy)
+struct Order { quantity: u64, fulfilled: bool, cents: u64 }
+
+@derive(columns.Layout)
+struct Orders { row: Order }
+
+priv fn vector_example() {
+    let orders = Orders.new(capacity: 1000)
+    let order = Order { quantity: 4, fulfilled: false, cents: 250 }
+    assert orders.push(order)
+    assert orders.view_of().quantity[0] == 4
+    assert orders.get(0) is .Some(saved) && saved.quantity * saved.cents == 1000
+}
+
+pub fn main() {
+    vector_example()
+    dashboard_example()
+}
+
+test "orders quick start" { vector_example() }

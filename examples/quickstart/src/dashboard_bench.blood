@@ -1,0 +1,181 @@
+namespace shop
+
+// Keep the codec, default cents vector and input identical in both layouts.
+// Only the fulfilled field changes.
+@derive(columns.Layout)
+struct Scanned {
+    row: Order,
+    quantity: columns.Encoded<u8,quantities.Quantity>,
+}
+
+const ROWS: u64 = 100000
+const EDITS: u64 = 10000
+
+priv fn sample(i: u64) -> Order {
+    Order { quantity: i % 256, fulfilled: (i * 73) % 100 < 37, cents: i + 1 }
+}
+
+@inline(never)
+priv fn completed(flags: [bool]) -> u64 {
+    let count = 0u64
+    for flag in flags { if flag { count += 1 } }
+    count
+}
+
+@inline(never)
+priv fn build_scan(n: u64) -> Scanned.Rows {
+    let rows = Scanned.new(capacity: n)
+    for i in 0..n { assert rows.push(sample(i)) }
+    rows
+}
+
+@inline(never)
+priv fn batch_scan(mut rows: Scanned.Rows, edits: u64, interval: u64, salt: u64) -> u64 {
+    let sum = 0u64
+    let n = rows.len()
+    for i in 0..edits {
+        assert rows.set((i * 7919) % n, sample(i + salt))
+        if (i + 1) % interval == 0 { sum += completed(rows.view_of().fulfilled) }
+    }
+    // Read a changed value even when this batch has no queries.
+    sum + rows.view_of().cents[0]
+}
+
+pub fn bench_build_scan(mut b: std.perf.Bencher) -> u64 {
+    let sum = 0u64
+    while b.step() { sum += build_scan(ROWS).len() }
+    sum
+}
+
+pub fn bench_writes_scan(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_scan(ROWS)
+    assert completed(rows.view_of().fulfilled) == 37000
+    let sum = 0u64
+    let salt = 0u64
+    while b.step() {
+        sum += batch_scan(mut rows,EDITS,EDITS + 1,salt)
+        salt = (salt + 17) % 100
+    }
+    return sum
+}
+
+pub fn bench_one_query_scan(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_scan(ROWS)
+    assert completed(rows.view_of().fulfilled) == 37000
+    let sum = 0u64
+    let salt = 0u64
+    while b.step() {
+        sum += batch_scan(mut rows,EDITS,EDITS,salt)
+        salt = (salt + 17) % 100
+    }
+    return sum
+}
+
+pub fn bench_ten_queries_scan(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_scan(ROWS)
+    assert completed(rows.view_of().fulfilled) == 37000
+    let sum = 0u64
+    let salt = 0u64
+    while b.step() {
+        sum += batch_scan(mut rows,EDITS,EDITS / 10,salt)
+        salt = (salt + 17) % 100
+    }
+    return sum
+}
+
+pub fn bench_hundred_queries_scan(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_scan(ROWS)
+    assert completed(rows.view_of().fulfilled) == 37000
+    let sum = 0u64
+    let salt = 0u64
+    while b.step() {
+        sum += batch_scan(mut rows,EDITS,EDITS / 100,salt)
+        salt = (salt + 17) % 100
+    }
+    return sum
+}
+
+@inline(never)
+priv fn build_count(n: u64) -> Dashboard.Rows {
+    let rows = Dashboard.new(capacity: n)
+    for i in 0..n { assert rows.push(sample(i)) }
+    rows
+}
+
+@inline(never)
+priv fn batch_count(mut rows: Dashboard.Rows, edits: u64, interval: u64, salt: u64) -> u64 {
+    let sum = 0u64
+    let n = rows.len()
+    for i in 0..edits {
+        assert rows.set((i * 7919) % n, sample(i + salt))
+        if (i + 1) % interval == 0 { sum += rows.view_of().fulfilled.completed() }
+    }
+    // Read a changed value even when this batch has no queries.
+    sum + rows.view_of().cents[0]
+}
+
+pub fn bench_build_count(mut b: std.perf.Bencher) -> u64 {
+    let sum = 0u64
+    while b.step() { sum += build_count(ROWS).len() }
+    sum
+}
+
+pub fn bench_writes_count(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_count(ROWS)
+    assert rows.view_of().fulfilled.completed() == 37000
+    let sum = 0u64
+    let salt = 0u64
+    while b.step() {
+        sum += batch_count(mut rows,EDITS,EDITS + 1,salt)
+        salt = (salt + 17) % 100
+    }
+    return sum
+}
+
+pub fn bench_one_query_count(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_count(ROWS)
+    assert rows.view_of().fulfilled.completed() == 37000
+    let sum = 0u64
+    let salt = 0u64
+    while b.step() {
+        sum += batch_count(mut rows,EDITS,EDITS,salt)
+        salt = (salt + 17) % 100
+    }
+    return sum
+}
+
+pub fn bench_ten_queries_count(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_count(ROWS)
+    assert rows.view_of().fulfilled.completed() == 37000
+    let sum = 0u64
+    let salt = 0u64
+    while b.step() {
+        sum += batch_count(mut rows,EDITS,EDITS / 10,salt)
+        salt = (salt + 17) % 100
+    }
+    return sum
+}
+
+pub fn bench_hundred_queries_count(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_count(ROWS)
+    assert rows.view_of().fulfilled.completed() == 37000
+    let sum = 0u64
+    let salt = 0u64
+    while b.step() {
+        sum += batch_count(mut rows,EDITS,EDITS / 100,salt)
+        salt = (salt + 17) % 100
+    }
+    return sum
+}
+
+test "dashboard benchmark paths agree" {
+    let baseline = build_scan(1000)
+    let candidate = build_count(1000)
+    for interval in [101u64,100,10,1] {
+        for salt in [0u64,17,34] {
+            let expected = batch_scan(mut baseline,100,interval,salt)
+            assert expected == batch_count(mut candidate,100,interval,salt)
+            assert completed(baseline.view_of().fulfilled) == candidate.view_of().fulfilled.completed()
+        }
+    }
+}

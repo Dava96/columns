@@ -1,0 +1,200 @@
+namespace quantities
+
+// The direct implementation duplicates Quantity's policy so neither
+// implementation pays a forwarding cost the other avoids.
+@columns.SoA(with_capacity)
+struct Direct { priv data: Vec<u8> }
+impl columns.WithCapacity for Direct {
+    fn with_capacity(n: u64) -> Self { Direct { data: Vec.with_capacity<u8>(n) } }
+}
+impl columns.Column<u64> for Direct {
+    fn size(c: Self) -> u64 { c.data.len() }
+    fn accepts(c: Self,x: u64) -> bool { x <= 255 }
+    fn add(mut c: Self,x: u64) { c.data.push(x.to_u8()) }
+    fn write(mut c: Self,i: u64,x: u64) { c.data[i] = x.to_u8() }
+    fn read(c: Self,i: u64) -> u64 { c.data[i].to_u64() }
+    fn erase(mut c: Self,i: u64) { assert (try c.data.swap_remove(i)).ok() is .Some(_) }
+    fn reset(mut c: Self) { c.data.clear() }
+}
+priv fn Direct.values(c: Direct) -> [u8] from { c } { c.data.view_of() }
+
+@derive(columns.Layout)
+struct Manual { row: Order, quantity: Direct }
+
+const N: u64 = 1000000
+const STRIDE: u64 = 7919
+
+priv fn sample(i: u64) -> Order { Order { quantity: i % 256, cents: i + 1 } }
+
+@inline(never)
+priv fn scan(bytes: [u8]) -> u64 {
+    let sum = 0u64
+    for x in bytes { sum += x.to_u64() }
+    sum
+}
+
+@inline(never)
+priv fn build_codec(n: u64, capacity: u64) -> Orders.Rows {
+    let rows = Orders.new(capacity: capacity)
+    for i in 0..n { assert rows.push(sample(i)) }
+    rows
+}
+
+@inline(never)
+priv fn read_codec(rows: Orders.Rows, stride: u64) -> u64 {
+    let sum = 0u64
+    let n = rows.len()
+    for i in 0..n {
+        if rows.get(if stride == 1 { i } else { (i * stride) % n }) is .Some(row) { sum += row.quantity + row.cents }
+    }
+    sum
+}
+
+@inline(never)
+priv fn write_codec(mut rows: Orders.Rows, stride: u64, salt: u64) -> u64 {
+    let n = rows.len()
+    for i in 0..n { assert rows.set(if stride == 1 { i } else { (i * stride) % n }, sample(i + salt)) }
+    rows.view_of().quantity.values()[salt % n].to_u64()
+}
+
+pub fn bench_build_codec(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_codec(N,N).len() }
+    total
+}
+
+pub fn bench_grow_codec(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_codec(N,0).len() }
+    total
+}
+
+pub fn bench_scan_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N,N)
+    assert scan(rows.view_of().quantity.values()) == 127493856
+    let total = 0u64
+    while b.step() { total += scan(rows.view_of().quantity.values()) }
+    total
+}
+
+pub fn bench_get_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N,N)
+    assert read_codec(rows,1) == 500127993856
+    let total = 0u64
+    while b.step() { total += read_codec(rows,1) }
+    total
+}
+
+pub fn bench_scatter_get_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N,N)
+    assert read_codec(rows,STRIDE) == 500127993856
+    let total = 0u64
+    while b.step() { total += read_codec(rows,STRIDE) }
+    total
+}
+
+pub fn bench_set_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N,N)
+    let total = 0u64
+    while b.step() { total += write_codec(mut rows,1,total) + 1 }
+    total
+}
+
+pub fn bench_scatter_set_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N,N)
+    let total = 0u64
+    while b.step() { total += write_codec(mut rows,STRIDE,total) + 1 }
+    total
+}
+
+@inline(never)
+priv fn build_direct(n: u64, capacity: u64) -> Manual.Rows {
+    let rows = Manual.new(capacity: capacity)
+    for i in 0..n { assert rows.push(sample(i)) }
+    rows
+}
+
+@inline(never)
+priv fn read_direct(rows: Manual.Rows, stride: u64) -> u64 {
+    let sum = 0u64
+    let n = rows.len()
+    for i in 0..n {
+        if rows.get(if stride == 1 { i } else { (i * stride) % n }) is .Some(row) { sum += row.quantity + row.cents }
+    }
+    sum
+}
+
+@inline(never)
+priv fn write_direct(mut rows: Manual.Rows, stride: u64, salt: u64) -> u64 {
+    let n = rows.len()
+    for i in 0..n { assert rows.set(if stride == 1 { i } else { (i * stride) % n }, sample(i + salt)) }
+    rows.view_of().quantity.values()[salt % n].to_u64()
+}
+
+pub fn bench_build_direct(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_direct(N,N).len() }
+    total
+}
+
+pub fn bench_grow_direct(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_direct(N,0).len() }
+    total
+}
+
+pub fn bench_scan_direct(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_direct(N,N)
+    assert scan(rows.view_of().quantity.values()) == 127493856
+    let total = 0u64
+    while b.step() { total += scan(rows.view_of().quantity.values()) }
+    total
+}
+
+pub fn bench_get_direct(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_direct(N,N)
+    assert read_direct(rows,1) == 500127993856
+    let total = 0u64
+    while b.step() { total += read_direct(rows,1) }
+    total
+}
+
+pub fn bench_scatter_get_direct(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_direct(N,N)
+    assert read_direct(rows,STRIDE) == 500127993856
+    let total = 0u64
+    while b.step() { total += read_direct(rows,STRIDE) }
+    total
+}
+
+pub fn bench_set_direct(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_direct(N,N)
+    let total = 0u64
+    while b.step() { total += write_direct(mut rows,1,total) + 1 }
+    total
+}
+
+pub fn bench_scatter_set_direct(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_direct(N,N)
+    let total = 0u64
+    while b.step() { total += write_direct(mut rows,STRIDE,total) + 1 }
+    total
+}
+
+test "benchmark paths agree with generated orders before and after writes" {
+    let n = 257u64
+    let a = build_codec(n,0)
+    let b = build_direct(n,n)
+    assert read_codec(a,1) == 65793 && read_direct(b,STRIDE) == 65793
+    assert scan(a.view_of().quantity.values()) == scan(b.view_of().quantity.values())
+    for stride in [1u64,STRIDE] {
+        assert write_codec(mut a,stride,31) == write_direct(mut b,stride,31)
+        for i in 0..n {
+            let j = i * stride % n
+            let want = sample(i+31)
+            assert a.get(j) is .Some(x) && x.quantity == want.quantity && x.cents == want.cents
+            assert b.get(j) is .Some(y) && y.quantity == want.quantity && y.cents == want.cents
+        }
+    }
+    assert !a.push(.{ quantity: 256, cents: 0 }) && !b.push(.{ quantity: 256, cents: 0 })
+}

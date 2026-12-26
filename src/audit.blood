@@ -1,0 +1,47 @@
+namespace columns
+
+/// Index refers to the valid or invalid sample list named by the reason.
+pub struct CodecError { index: u64, reason: str }
+
+@derive(Copy)
+pub struct CodecSize { logical_bytes: u64, stored_bytes: u64 }
+
+/// Compare inline element sizes only. Heap payloads and CPU cost need measurement.
+pub fn CodecSize.advice(size: CodecSize) -> Option<str> {
+    if size.stored_bytes >= size.logical_bytes {
+        return .Some("No inline space saving. Compare with a default vector if size is the goal.")
+    }
+    .None
+}
+
+/// Optional development check. Supply representative accepted and rejected
+/// inputs. Refused values are never encoded. Traps in a codec still surface.
+pub fn check_codec<T: std.Eq,S,C: Codec<T,S>>(valid: Vec<T>, invalid: Vec<T>) -> CodecSize fails { CodecError } {
+    if valid.len() == 0 {
+        fail CodecError { index: 0, reason: "Supply at least one valid sample" }
+    }
+    for i in 0..invalid.len() {
+        if Codec.accepts<C>(invalid[i]) {
+            fail CodecError { index: i, reason: "accepts allowed an invalid sample" }
+        }
+    }
+    for i in 0..valid.len() {
+        if !Codec.accepts<C>(valid[i]) {
+            fail CodecError { index: i, reason: "accepts rejected a valid sample" }
+        }
+        let stored = Codec.encode<C>(valid[i])
+        if Codec.decode<C>(stored) != valid[i] {
+            fail CodecError { index: i, reason: "decode(encode(x)) changed a valid sample" }
+        }
+    }
+    CodecSize { logical_bytes: std.mem.size_of<T>(), stored_bytes: std.mem.size_of<S>() }
+}
+
+/// Use in a Blood test to print the first broken contract and fixture index.
+pub fn assert_codec<T: std.Eq,S,C: Codec<T,S>>(valid: Vec<T>, invalid: Vec<T>) needs { std.r#test.Asserts } {
+    try {
+        let _ = check_codec<T,S,C>(valid,invalid)?
+    } catch {
+        CodecError { index, reason } => std.r#test.fail_msg("Codec check failed at sample ${index}. ${reason}")
+    }
+}

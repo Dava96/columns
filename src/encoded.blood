@@ -1,0 +1,33 @@
+namespace columns
+
+/// A stateless conversion between a logical value T and one stored value S.
+/// For every accepted x, decode(encode(x)) must recover x. The collection
+/// checks accepts before mutating any column, so encode may assume success.
+pub trait Codec<T,S> {
+    fn accepts(value: T) -> bool
+    fn encode(value: T) -> S from {}
+    fn decode(value: S) -> T from {}
+}
+
+/// Vector storage using the application's Codec. In a layout, use
+/// Encoded<S,C> where S is the stored type and C implements Codec<T,S>
+/// for the matching row field T. Use Column directly for stateful storage.
+@columns.SoA(with_capacity)
+pub struct Encoded<S,C> { priv data: Vec<S> }
+
+pub impl<S,C> WithCapacity for Encoded<S,C> {
+    fn with_capacity(n: u64) -> Self { Encoded<S,C> { data: Vec.with_capacity<S>(n) } }
+}
+
+pub impl<T,S,C: Codec<T,S>> Column<T> for Encoded<S,C> {
+    fn size(c: Self) -> u64 { c.data.len() }
+    fn accepts(c: Self, x: T) -> bool { Codec.accepts<C>(x) }
+    fn add(mut c: Self, x: T) { c.data.push(move Codec.encode<C>(x)) }
+    fn write(mut c: Self, i: u64, x: T) { c.data[i] = move Codec.encode<C>(x) }
+    fn read(c: Self, i: u64) -> T { Codec.decode<C>(c.data[i]) }
+    fn erase(mut c: Self, i: u64) { assert (try c.data.swap_remove(i)).ok() is .Some(_) }
+    fn reset(mut c: Self) { c.data.clear() }
+}
+
+/// Borrow stored values without decoding rows.
+pub fn Encoded.values<S,C>(c: Encoded<S,C>) -> [S] from { c } { c.data.view_of() }
