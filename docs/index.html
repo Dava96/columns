@@ -5,24 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Columns for Blood · The pass mark</title>
 <meta name="description" content="Move the pass mark and compare three ways to store 100,000 English marks with Columns for Blood.">
-<link rel="stylesheet" href="style.css">
-<script defer src="demo.js"></script>
+<link rel="stylesheet" href="style.css?v=2">
+<script defer src="demo.js?v=2"></script>
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+<defs>
+<filter id="ink" x="-6%" y="-15%" width="112%" height="130%">
+<feTurbulence type="fractalNoise" baseFrequency=".09 .12" numOctaves="3" seed="9" result="grain"/>
+<feDisplacementMap in="SourceGraphic" in2="grain" scale="1.9" xChannelSelector="R" yChannelSelector="G"/>
+</filter>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs></svg>
 <header><nav>
-<a class="brand" href="./"><svg width="29" height="28" viewBox="0 0 29 28" aria-hidden="true"><path fill="currentColor" d="M0 4h7v20H0zM10 4h7v20h-7z"/><path fill="#de4826" d="M20 0h7v20h-7z"/></svg>Columns <span>for Blood</span></a>
-<a href="https://github.com/Dava96/columns">GitHub ↗</a>
+<a href="https://blood-lang.org/">blood ↗</a>
+<a href="https://github.com/Dava96/columns">github ↗</a>
 </nav></header>
 <main>
-<p class="eyebrow">Interactive example <b>/</b> Exam results</p>
-<h1>How many students pass?</h1>
-<p class="lede">Move the pass mark, then change how Columns stores English scores. The same 100,000 student rows can answer the question in three different ways.</p>
+<div class="intro">
+<h1><svg width="42" height="48" viewBox="0 0 42 48" aria-hidden="true"><path fill="currentColor" d="M0 9h12v39H0zM15 0h12v48H15zM30 16h12v32H30z"/></svg>Columns</h1>
+<p>field-level storage for <a href="https://blood-lang.org/">Blood</a>. keep your <mark>ordinary structs</mark>,<br class="wide">
+store <mark>smaller values</mark> and speed up <mark>repeated queries</mark>.</p>
+</div>
 <noscript>Enable JavaScript to try the interactive example.</noscript>
-<section class="panel" aria-label="English marks">
+<section class="band">
+<div class="rail"><h2>exam results</h2>
+<p>100,000 students.<br> one English mark each.</p>
+<p>how many would pass if you raised the pass mark?</p></div>
+<div class="panel">
 <div class="stats">
 <div><label for="mark">Pass mark</label><div class="value"><output for="mark" id="score">70</output><small> / 100</small></div></div>
 <div aria-live="polite"><span>Students passing</span><div class="value"><span id="passed"></span> <small id="percent"></small></div></div>
-<div><span>Students below</span><div class="value" id="failed"></div></div>
+<div><span>Below pass mark</span><div class="value" id="failed"></div></div>
 </div>
 <div class="plot">
 <div id="bars" aria-hidden="true"></div>
@@ -31,16 +45,18 @@
 </div>
 <div class="ticks" aria-hidden="true"><span>0</span><span>20</span><span>40</span><span>60</span><span>80</span><span>100</span></div>
 <div id="summary"></div>
-<div class="caption" id="hint"><span>Drag the line or use the arrow keys. The pass mark counts.</span><span>Each bar shows students at one mark.</span></div>
-</section>
-<h2>What changes under the hood?</h2>
-<p>Choose how to store <code>english</code>. The <code>id</code> and <code>maths</code> fields stay in their own u64 vectors.</p>
+<div class="caption" id="hint"><span>Drag the line or use the arrow keys. A score on the line passes.</span><span>Each bar shows students at one mark.</span></div>
+</div></section>
+<section class="band">
+<div class="rail"><h2>field storage</h2>
+<p>switch the layout of <code>english</code>. <code>id</code> and <code>maths</code> stay in u64 vectors.</p></div>
+<div class="panel">
 <div class="modes" role="group" aria-label="English storage">
 <button aria-pressed="false" data-mode="0">Default vector</button>
 <button aria-pressed="false" data-mode="1">Codec</button>
 <button aria-pressed="true" data-mode="2">Custom Column</button>
 </div>
-<section class="detail" aria-live="polite">
+<div class="detail" aria-live="polite">
 <div>
 <div class="eyebrow">Work per count</div>
 <h3 id="work"></h3>
@@ -52,9 +68,10 @@
 </div>
 <div><pre><code id="code"></code></pre>
 <a href="https://github.com/Dava96/columns/blob/main/examples/grades/src/distribution.blood" id="source">View Blood source ↗</a></div>
-</section>
-<section class="bench">
-<h2>When is the extra work worth it?</h2>
+</div></div></section>
+<section class="band bench">
+<div class="rail"><h2>benchmarks</h2><p>when is the extra work worth it?</p></div>
+<div class="panel">
 <p>The histogram costs more to build and update. With ten counts across 10,000 edits it took 92.41 µs, compared with 161.60 µs for default vectors. With only one count, default vectors were faster.</p>
 <table>
 <caption>Blood timings in microseconds · Lower is faster</caption>
@@ -68,7 +85,8 @@
 </table>
 <p class="note">The chart uses simulated exam results and JavaScript in your browser. The timings come from separate native Blood 0.0.23 benchmarks on Linux under WSL. Each edit batch replaces 10,000 rows. Storage numbers count field values and counters, excluding spare capacity and metadata.</p>
 <a href="https://github.com/Dava96/columns/tree/main/examples/grades">Explore the benchmark and memory measurements ↗</a>
-</section>
+</div></section>
+<footer>independent Blood package · <a href="https://github.com/Dava96/columns">Dava96/columns ↗</a></footer>
 </main>
 </body>
 </html>

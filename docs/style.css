@@ -1,73 +1,99 @@
-* { box-sizing: border-box }
-:root { --ink:#152e32; --muted:#506369; --teal:#08786c; --line:#d6ddda; --red:#ce3f1c; --pos:70%; }
-body { margin:0; background:#f7f8f4; color:var(--ink); font:16px/1.5 "Segoe UI",Arial,sans-serif; }
-main, nav { width:min(980px,91%); margin:auto }
-header { border-bottom:1px solid var(--line) }
-nav,.brand,.caption,.ticks { display:flex; align-items:center; justify-content:space-between }
-nav { height:68px }
-a { color:var(--teal); text-underline-offset:4px; font-size:15px; font-weight:600 }
-nav a { text-decoration:none; color:var(--ink) }
-a:hover { text-decoration:underline }
-.brand { gap:9px; font-size:22px; font-weight:750; letter-spacing:-.7px }
-.brand span { color:var(--muted); font-size:16px; letter-spacing:0; font-weight:400 }
-main { padding:40px 0 70px }
-.eyebrow,caption { font:600 12px/1.5 Consolas,monospace; letter-spacing:1.3px; text-transform:uppercase; color:var(--teal); margin:0 }
-b { color:var(--red); padding:0 5px }
-h1,h2,h3 { line-height:1.1; letter-spacing:-.04em; margin:0 }
-h1 { font-size:clamp(36px,5.6vw,62px); margin:10px 0 15px }
-h2 { font-size:clamp(26px,3.5vw,35px); margin:42px 0 10px }
-h3 { font-size:26px; margin:6px 0 12px }
-p { margin:0 0 20px; color:var(--muted); max-width:76ch }
-.lede { font-size:18px; max-width:74ch; margin-bottom:26px }
-.panel,.detail { background:white; border:1px solid var(--line); border-radius:16px; padding:26px 32px }
-.stats { display:grid; grid-template-columns:1fr 1.35fr 1fr; color:var(--muted); font-size:14px; font-weight:600 }
-.stats>div + div { padding-left:12%; border-left:1px solid var(--line) }
-.value { font-size:clamp(26px,4vw,43px); letter-spacing:-.04em; font-weight:650; font-variant-numeric:tabular-nums; line-height:1.25; color:var(--ink) }
-small { font-size:16px; color:var(--muted); letter-spacing:0 }
-#score { color:var(--red) }
-#passed,#percent { color:var(--teal) }
-.plot { height:180px; margin:25px 9px 0; position:relative; background:linear-gradient(#e6ece9 1px,transparent 1px) 0 0/100% 25%; border-bottom:2px solid var(--ink) }
+/* Blood homepage palette and typography. Font licenses are in fonts/. */
+@font-face { font-family:OpenMono; src:url(fonts/openmono-kinky-400.woff2); font-display:swap }
+@font-face { font-family:OpenMono; src:url(fonts/openmono-brand-700.woff2); font-weight:700; font-display:swap }
+@font-face { font-family:Cond; src:url(fonts/openmono-cond-500.woff2); font-display:swap }
+@font-face { font-family:Anton; src:url(fonts/anton.woff2); font-display:swap }
+* { box-sizing:border-box }
+:root {
+  color-scheme:dark;
+  --bs-ground:#0a0a0a;
+  --bs-red:#dc1f3a;
+  --bs-text:OpenMono,Consolas,monospace;
+  --bs-gutter:clamp(16px,4vw,48px);
+  --bs-col-gap:clamp(32px,4vw,60px);
+  --bs-band:clamp(72px,7vw,136px);
+  --bright:#ff4258;
+  --muted:#aaa;
+  --rule:#393637;
+}
+body { margin:0; background:var(--bs-ground); color:#e3e1dd; font:clamp(15px,14px + .1vw,16px)/1.65 var(--bs-text) }
+body:after { position:fixed; content:""; inset:0; pointer-events:none; filter:url(#grain); opacity:.045; z-index:2 }
+::selection { color:#090909; background:var(--bright) }
+main,nav { margin:auto; max-width:calc(1200px + 2 * var(--bs-gutter)); padding-inline:var(--bs-gutter) }
+nav { display:flex; justify-content:flex-end; gap:2ch; padding-block:18px }
+nav a { color:var(--muted) }
+a { color:var(--bright); text-decoration:none }
+a:hover { text-decoration:underline; text-underline-offset:.3em; color:#fff }
+h1,h2,h3,p { margin:0 }
+p { margin-bottom:1.25em }
+.intro { padding-top:36px; font-weight:700 }
+h1 { display:flex; align-items:center; gap:10px; width:fit-content; color:var(--bs-red); font:normal 55px/1 Anton,Impact,sans-serif; filter:url(#ink); text-transform:uppercase; margin-bottom:34px }
+mark { position:relative; background:none; z-index:0; color:#090909; white-space:nowrap; text-transform:uppercase; padding-inline:.22ch }
+mark:before { content:""; position:absolute; inset:-.02em -.13ch; z-index:-1; background:var(--bs-red); filter:url(#ink) }
+.band { display:grid; grid-template-columns:260px minmax(0,1fr); gap:var(--bs-col-gap); margin-top:var(--bs-band) }
+.panel { min-width:0 }
+h2,.eyebrow,button,caption { font:normal 1.32em/1.25 Cond,var(--bs-text); letter-spacing:.04em; text-transform:uppercase; color:#f2f2f2 }
+.rail p { margin:14px 0; color:var(--muted) }
+code { font-family:var(--bs-text); color:#eee }
+.stats,.caption,.ticks { display:flex; justify-content:space-between }
+.stats { color:var(--muted); text-transform:lowercase }
+.value { font-size:clamp(26px,3vw,40px); line-height:1.25; font-weight:700; letter-spacing:-.045em; color:#ddd }
+small { font-size:15px; letter-spacing:0; color:var(--muted) }
+#score { color:white }
+#passed,#percent { color:var(--bright) }
+.plot { height:165px; margin:24px 12px 0; position:relative; background:linear-gradient(#262324 1px,transparent 1px) 0 0/100% 25%; border-bottom:1px solid #797576 }
 #bars { position:absolute; inset:0 -.5%; display:flex; align-items:end }
-#bars i { flex:1; background:#b9c8ca; margin-inline:.09%; border-radius:2px 2px 0 0 }
-#bars i.pass { background:var(--teal) }
-#line { position:absolute; top:-6px; bottom:0; left:var(--pos); width:2px; background:var(--red); transform:translateX(-50%) }
-#mark { position:absolute; margin:0; width:calc(100% + 24px); left:-12px; top:-8px; height:calc(100% + 22px); opacity:0; cursor:ew-resize }
-.plot:focus-within { outline:2px solid var(--teal); outline-offset:9px }
-#line:after { content:""; position:absolute; bottom:-13px; left:-11px; width:20px; height:20px; border:2px solid white; background:var(--red); border-radius:50%; box-shadow:0 1px 5px #152e3240 }
-.ticks { margin:16px 9px 0; font:13px monospace }
+#bars i { flex:1; background:#585656; margin-inline:.09% }
+#bars i.pass { background:var(--bs-red) }
+#line { position:absolute; top:-6px; bottom:0; width:2px; background:white; transform:translateX(-50%) }
+#mark { position:absolute; margin:0; width:calc(100% + 24px); left:-12px; top:-8px; height:calc(100% + 22px); opacity:0; cursor:ew-resize; appearance:none; touch-action:pan-y }
+#mark::-webkit-slider-thumb { appearance:none; width:24px; height:24px }
+#mark::-moz-range-thumb { width:24px; height:24px; border:0 }
+.plot:focus-within { outline:1px dotted #bbb; outline-offset:8px }
+#line:after { content:""; position:absolute; bottom:-8px; left:-7px; width:16px; height:16px; background:white; transform:rotate(45deg); filter:url(#ink) }
+.ticks { margin:16px 12px 0; color:var(--muted); font-size:14px }
 .ticks span { width:0; display:flex; justify-content:center }
-#summary { margin-top:17px; color:var(--teal); font-size:15px; font-weight:600 }
-.caption { margin-top:6px !important }
-.caption,.note { font-size:14px; color:var(--muted); margin-top:18px }
-.modes { display:flex; gap:6px; margin-bottom:12px }
-button { flex:1; font:600 16px "Segoe UI",Arial,sans-serif; background:white; color:var(--ink); cursor:pointer; padding:13px 5px; border-radius:9px; border:1px solid #aab9b5 }
-button:hover { border-color:var(--teal) }
-button[aria-pressed=true] { background:var(--ink); color:white; border-color:var(--ink) }
-.detail { display:grid; grid-template-columns:1fr 1fr; gap:30px }
-.detail>* { min-width:0 }
-.detail p:last-child { margin:0 }
-.meter { background:#e6ece9; height:10px; border-radius:4px; margin-bottom:9px }
-#fill { background:var(--teal); height:100%; border-radius:4px }
-pre { margin:0 0 14px; background:var(--ink); color:#e7fff5; padding:20px; border-radius:9px; overflow:auto; font:14px/1.65 Consolas,monospace }
-table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
-caption { text-align:left; margin-bottom:8px }
-th,td { text-align:right; padding:12px 6px; border-bottom:1px solid var(--line) }
+#summary { margin:17px 0 8px; color:#eee }
+.caption,.note,footer { font-size:14px; color:var(--muted) }
+.caption { gap:2ch; flex-wrap:wrap; text-transform:lowercase }
+.modes { display:flex; gap:22px; margin-bottom:24px }
+button { position:relative; font-size:1.12em; color:var(--muted); background:none; border:0; padding:0 0 8px; cursor:pointer }
+button:after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:#585656 }
+button:hover,button[aria-pressed=true] { color:white }
+button[aria-pressed=true]:after { height:4px; background:var(--bs-red); filter:url(#ink) }
+.detail { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:28px }
+.detail p { color:var(--muted); font-size:14px }
+.eyebrow,caption { text-align:left; font-size:17px; color:var(--muted) }
+h3 { color:var(--bright); font-size:20px; margin:5px 0 }
+.meter { height:7px; background:#3b3636; margin:12px 0 }
+#fill { height:100%; background:var(--bs-red) }
+pre { background:#151313; padding:20px; margin:0 0 14px; font:14px/1.65 var(--bs-text); overflow:auto }
+table { width:100%; border-collapse:collapse; font-size:14px; margin-block:2em }
+caption { margin-bottom:12px }
+th,td { border-bottom:1px solid var(--rule); padding:10px 4px; text-align:right }
+th { font-weight:400 }
 th:first-child { text-align:left }
-tr.selected { background:#d9efe7 }
-@media(max-width:700px){
- main { padding-top:28px }
- .detail { grid-template-columns:1fr; gap:18px }
- .panel,.detail { padding:18px 14px }
- #summary { font-size:13px }
- .caption { display:block; font-size:12px }
- .caption span { display:block }
- .stats { font-size:12px; grid-template-columns:1fr 1.15fr 1fr }
- .stats>div + div { padding-left:7% }
- small { display:block; font-size:13px }
- .value { font-size:24px }
- .plot { height:140px; margin-top:18px }
- button { font-size:14px }
- th,td { padding:9px 3px; font-size:12px }
+tr.selected { color:var(--bright); background:#1d0d10 }
+footer { margin:70px 0 24px; border-top:1px solid var(--rule); padding-top:16px }
+@media(max-width:1050px) {
+ .band { grid-template-columns:180px minmax(0,1fr) }
+ .detail { grid-template-columns:1fr }
+}
+@media(max-width:800px) {
+ .band { grid-template-columns:minmax(0,1fr); gap:12px; margin-top:48px }
+ .rail p { margin:8px 0 }
+ .rail br,.wide { display:none }
+ .intro { padding-top:12px }
+ h1 { font-size:46px; margin-bottom:25px }
+ h1 svg { width:34px }
+ .stats { font-size:12px; gap:10px }
+ .value { font-size:23px }
+ small { display:block; font-size:12px }
+ .plot { height:135px; margin-top:14px }
+ .modes { gap:14px }
+ button { font-size:15px }
+ .caption { font-size:12px }
+ table { font-size:12px }
+ th,td { padding:8px 2px }
  pre { font-size:12px; padding:12px }
- .lede { font-size:16px }
 }
