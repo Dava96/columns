@@ -70,6 +70,12 @@ h3 { color:var(--bright); font-size:20px; margin:5px 0 }
 .comparison { margin:24px 0 10px }
 #saving,.encoded { color:var(--bright) }
 #saving { margin-bottom:4px }
+.panel > h3.eyebrow { margin-top:24px }
+.byteScale { display:grid; grid-template-columns:max-content 1fr; gap:5px 12px; align-items:center; margin:16px 0; font-size:14px }
+.byteScale div { display:grid; grid-template-columns:repeat(24,1fr); gap:2px }
+.byteScale i { background:#827d7e; height:15px }
+.byteScale .singleByte { background:var(--bs-red) }
+#countrySaving { margin:10px 0 4px }
 .key { margin:5px 0; color:#ccc }
 .orders { margin:18px 0 }
 .orders td:first-child { text-align:left }

@@ -66,11 +66,33 @@ The application supplies [`count_before`](examples/sales/src/main.blood). Column
 | Sarah | 0 | 1500 | 1850 |
 | James | 1 | 3000 | 9400 |
 
+#### Why a country takes one byte per order
+
+The first time the app sees a country, it adds the name to a shared dictionary and assigns it a number. David and Sarah both ship to the UK, so both orders store the same ID. This is called **dictionary encoding**.
+
+| Name in the dictionary | ID | Same ID in binary | Used by |
+| --- | ---: | --- | --- |
+| United Kingdom | 0 | `00000000` | David, Sarah |
+| Australia | 1 | `00000001` | James |
+
+The eight digits show the bits of **one byte**. A `u8` holds 256 possible IDs, enough for the shop’s eight destinations. Packing eight choices into three bits would take less space, but a byte lets the filter read each ID directly.
+
+On the tested 64-bit Blood build, each `str` occupies a 24-byte slot in the country vector, even when the name repeats. That’s the size of the string value in the vector. The text “United Kingdom” itself is 14 UTF-8 bytes.
+
+| Country vector | Per order | One million orders |
+| --- | ---: | ---: |
+| Original `str` values | 24 bytes | 24 MB |
+| Dictionary IDs (`u8`) | 1 byte | 1 MB |
+
+That saves **23 MB in the country vector**. The dictionary also needs space for the eight names and its lookup table. The benchmark below measures the whole process, including that cost.
+
+#### Why a timestamp takes four bytes per order
+
 **Sarah’s `1500` means 1.5 seconds into January.** Midnight on 1 January 2026 UTC is zero. Sarah placed her order at `00:00:01.500` that morning.
 
 January is as long as a month gets. It contains 31 × 24 × 60 × 60 × 1,000 = **2,678,400,000 milliseconds**. The last millisecond has offset `2,678,399,999`, well below the `u32` maximum of `4,294,967,295`. So every month fits, and each timestamp takes **4 bytes instead of 8**.
 
-The dictionary maps `United Kingdom` to `0` and `Australia` to `1`. The filter looks up the country once, then scans only IDs and offsets. It counts ID `0` with an offset below `604800000` ms. The start of 8 January is excluded.
+For the first-week report, the filter looks up `United Kingdom` once, then scans only IDs and offsets. It counts ID `0` with an offset below `604800000` ms. The start of 8 January is excluded.
 
 ### What the shop owner sees
 

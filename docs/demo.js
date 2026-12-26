@@ -10,6 +10,7 @@ const sample = [
 ];
 const buttons = [...document.querySelectorAll("[data-mode]")];
 const bars = Array.from({length: 31}, () => el("bars").appendChild(document.createElement("i")));
+for (let i = 0; i < 24; i++) el("stringSlots").append(document.createElement("i"));
 let mode = 3;
 let countries, timestamps, dictionary;
 
@@ -44,8 +45,21 @@ function showLayout() {
     }
   }
   el("key").textContent = ids
-    ? "Dictionary for these rows · 0 = United Kingdom, 1 = Australia. Each ID takes one byte."
+    ? "The dictionary stores each country name once. David and Sarah both ship to the UK, so both orders store ID 0."
     : "Each country occupies a 24-byte string slot, even when the name repeats.";
+  el("idGuide").hidden = !ids;
+  el("binaryRows").replaceChildren();
+  labels.forEach((name, id) => {
+    const row = el("binaryRows").insertRow();
+    row.insertCell().textContent = name;
+    row.insertCell().textContent = id;
+    const binary = row.insertCell();
+    binary.className = "encoded";
+    binary.textContent = id.toString(2).padStart(8, "0");
+  });
+  const n = Number(el("orders").value);
+  el("countrySaving").textContent = "For " + format(n) + " orders, the country vector shrinks from " +
+    format(24 * n) + " bytes to " + format(n) + " bytes, saving " + format(23 * n) + " bytes.";
   el("origin").textContent = offsets
     ? "Midnight on 1 January UTC is zero. Sarah’s 1500 means 1.5 seconds into January, at 00:00:01.500. Each order needs just 4 bytes for the time."
     : "Sarah’s 1767225601500 counts milliseconds since 1 January 1970 UTC. Each timestamp takes 8 bytes. Switch on time offsets to count from the start of this month.";

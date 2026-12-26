@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Columns for Blood · Monthly sales report</title>
 <meta name="description" content="Explore country IDs and timestamp offsets in a monthly sales report built with Columns for Blood.">
-<link rel="stylesheet" href="style.css?v=3">
-<script defer src="demo.js?v=5"></script>
+<link rel="stylesheet" href="style.css?v=6">
+<script defer src="demo.js?v=6"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -44,7 +44,23 @@ store <mark>smaller values</mark> and speed up <mark>repeated queries</mark>.</p
 <thead><tr><th>Customer</th><th id="countryHead"></th><th id="timeHead"></th><th>Cents</th></tr></thead>
 <tbody id="preview"></tbody>
 </table>
+<h3 class="eyebrow">Country storage</h3>
 <p class="key" id="key"></p>
+<div id="idGuide" hidden>
+<table class="orders" aria-label="Country dictionary for the three sample orders">
+<thead><tr><th>Country</th><th>ID</th><th>Same ID in binary</th></tr></thead>
+<tbody id="binaryRows"></tbody>
+</table>
+<p class="key">Each binary digit is one bit. All eight together take one byte. That gives us 256 possible IDs, enough for every country this shop ships to.</p>
+<div class="byteScale" aria-label="Country storage per order">
+<span>str · 24 bytes</span><div id="stringSlots" aria-hidden="true"></div>
+<span>u8 · 1 byte</span><div aria-hidden="true"><i class="singleByte"></i></div>
+</div>
+<p class="key">Each block is one byte. On the tested Blood build, each string slot takes 24 bytes even when the country repeats.</p>
+<p class="encoded" id="countrySaving"></p>
+<p class="note">This comparison covers the country vector. The shared dictionary also uses memory for the distinct names and lookup table.</p>
+</div>
+<h3 class="eyebrow">Time storage</h3>
 <p class="key" id="origin"></p>
 <div id="monthRange" hidden>
 <p class="key">January has 31 × 86,400,000 = 2,678,400,000 milliseconds. Even a 31-day month uses only <span class="encoded">62.4%</span> of the <code>u32</code> range.</p>
