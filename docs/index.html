@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Columns for Blood · The pass mark</title>
-<meta name="description" content="Move the pass mark and compare three ways to store 100,000 English marks with Columns for Blood.">
-<link rel="stylesheet" href="style.css?v=2">
-<script defer src="demo.js?v=2"></script>
+<title>Columns for Blood · Monthly sales report</title>
+<meta name="description" content="Explore country IDs and timestamp offsets in a monthly sales report built with Columns for Blood.">
+<link rel="stylesheet" href="style.css?v=3">
+<script defer src="demo.js?v=3"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -29,62 +29,78 @@ store <mark>smaller values</mark> and speed up <mark>repeated queries</mark>.</p
 </div>
 <noscript>Enable JavaScript to try the interactive example.</noscript>
 <section class="band">
-<div class="rail"><h2>exam results</h2>
-<p>100,000 students.<br> one English mark each.</p>
-<p>how many would pass if you raised the pass mark?</p></div>
+<div class="rail"><h2>monthly sales</h2>
+<p>a shop opens its January 2026 sales export. how much space could it save?</p>
+<p>switch layouts to compare three sample orders.</p></div>
 <div class="panel">
+<div class="modes" role="group" aria-label="Storage layout">
+<button aria-pressed="false" data-mode="0">Default vectors</button>
+<button aria-pressed="false" data-mode="1">Country IDs</button>
+<button aria-pressed="false" data-mode="2">Time offsets</button>
+<button aria-pressed="true" data-mode="3">Both</button>
+</div>
+<table class="orders">
+<thead><tr><th>Customer</th><th id="countryHead"></th><th id="timeHead"></th><th>Cents</th></tr></thead>
+<tbody id="preview"></tbody>
+</table>
+<p class="key" id="key"></p>
+<p class="key" id="origin"></p>
+<div class="comparison" aria-live="polite">
+<div class="meterRow"><span>default</span><div class="meter"><div></div></div><strong>64 B</strong></div>
+<div class="meterRow"><span>selected</span><div class="meter"><div id="fill"></div></div><strong id="rowBytes"></strong></div>
+</div>
+<p id="saving"></p>
+<p class="note">Bytes per order in the four vectors on the tested 64-bit build. Shared storage, string buffers and spare capacity are excluded.</p>
+</div></section>
+<section class="band">
+<div class="rail"><h2>filter the report</h2>
+<p>now try a full export with its own country IDs. how many UK orders came in during week one?</p>
+<p>change the country or drag the cutoff. the customer and amount columns stay untouched.</p></div>
+<div class="panel">
+<div class="controls">
+<label>Orders<select id="orders"><option value="10000">10,000</option><option value="100000">100,000</option><option selected value="1000000">1,000,000</option></select></label>
+<label>Countries<select id="markets"><option>2</option><option>4</option><option selected>8</option></select></label>
+<label>Ship to<select id="country"></select></label>
+</div>
 <div class="stats">
-<div><label for="mark">Pass mark</label><div class="value"><output for="mark" id="score">70</output><small> / 100</small></div></div>
-<div aria-live="polite"><span>Students passing</span><div class="value"><span id="passed"></span> <small id="percent"></small></div></div>
-<div><span>Below pass mark</span><div class="value" id="failed"></div></div>
+<div><label for="day">January 2026</label><div class="value"><output for="day" id="period"></output></div></div>
+<div aria-live="polite"><span>Matching orders</span><div class="value" id="matches"></div></div>
+<div><span>Share of orders</span><div class="value" id="percent"></div></div>
 </div>
 <div class="plot">
 <div id="bars" aria-hidden="true"></div>
 <div id="line"></div>
-<input type="range" min="0" max="100" value="70" id="mark" aria-describedby="hint">
+<input type="range" min="1" max="31" value="7" id="day" aria-describedby="hint">
 </div>
-<div class="ticks" aria-hidden="true"><span>0</span><span>20</span><span>40</span><span>60</span><span>80</span><span>100</span></div>
+<div class="ticks" aria-hidden="true"><span>1</span><span>6</span><span>11</span><span>16</span><span>21</span><span>26</span><span>31</span></div>
 <div id="summary"></div>
-<div class="caption" id="hint"><span>Drag the line or use the arrow keys. A score on the line passes.</span><span>Each bar shows students at one mark.</span></div>
+<p class="caption" id="hint">Each bar shows one day of orders for the selected country. Drag the line or use the arrow keys to include days from 1 January through the cutoff.</p>
+<button id="reset">Reset report</button>
 </div></section>
 <section class="band">
-<div class="rail"><h2>field storage</h2>
-<p>switch the layout of <code>english</code>. <code>id</code> and <code>maths</code> stay in u64 vectors.</p></div>
+<div class="rail"><h2>the layout</h2><p>only the storage declaration changes. the app still reads ordinary orders.</p></div>
 <div class="panel">
-<div class="modes" role="group" aria-label="English storage">
-<button aria-pressed="false" data-mode="0">Default vector</button>
-<button aria-pressed="false" data-mode="1">Codec</button>
-<button aria-pressed="true" data-mode="2">Custom Column</button>
-</div>
-<div class="detail" aria-live="polite">
-<div>
-<div class="eyebrow">Work per count</div>
-<h3 id="work"></h3>
+<pre><code id="code"></code></pre>
 <p id="explain"></p>
-<div class="eyebrow">Total data stored</div>
-<h3 id="payload"></h3>
-<div class="meter" aria-hidden="true"><div id="fill"></div></div>
-<p id="saving"></p>
-</div>
-<div><pre><code id="code"></code></pre>
-<a href="https://github.com/Dava96/columns/blob/main/examples/grades/src/distribution.blood" id="source">View Blood source ↗</a></div>
-</div></div></section>
+<a href="https://github.com/Dava96/columns/blob/main/examples/sales/src/main.blood">View the Blood example ↗</a>
+</div></section>
 <section class="band bench">
-<div class="rail"><h2>benchmarks</h2><p>when is the extra work worth it?</p></div>
+<div class="rail"><h2>benchmarks</h2><p>one million orders, eight countries and a first-week UK filter.</p></div>
 <div class="panel">
-<p>The histogram costs more to build and update. With ten counts across 10,000 edits it took 92.41 µs, compared with 161.60 µs for default vectors. With only one count, default vectors were faster.</p>
+<p>With both providers the count ran 7.3× faster and peak build memory fell 41% compared with Blood’s std.SoA. Building the report took 2.8× as long. For one search, the default vectors finished sooner overall.</p>
 <table>
-<caption>Blood timings in microseconds · Lower is faster</caption>
-<thead><tr><th>Layout</th><th>Build</th><th>One count</th><th>Edits + 1 count</th><th>Edits + 10 counts</th></tr></thead>
+<caption>Native Blood measurements · lower is better</caption>
+<thead><tr><th>Layout</th><th>Build (ms)</th><th>Count (ms)</th><th>10k edits (ms)</th><th>Build RSS (MiB)</th></tr></thead>
 <tbody>
-<tr><th>std.SoA u64</th><td>274.19</td><td>9.76</td><td>55.98</td><td>145.85</td></tr>
-<tr><th>Default vector</th><td>277.25</td><td>9.75</td><td>72.69</td><td>161.60</td></tr>
-<tr><th>Codec</th><td>277.42</td><td>10.93</td><td>71.80</td><td>169.42</td></tr>
-<tr><th>Custom Column</th><td>355.83</td><td>0.017</td><td>93.57</td><td>92.41</td></tr>
+<tr><th>Blood std.SoA</th><td>9.526</td><td>2.798</td><td>0.350</td><td>62.6</td></tr>
+<tr><th>Default vectors</th><td>9.580</td><td>2.737</td><td>0.352</td><td>62.6</td></tr>
+<tr><th>Country IDs</th><td>18.384</td><td>0.538</td><td>0.396</td><td>40.7</td></tr>
+<tr><th>Time offsets</th><td>9.422</td><td>2.644</td><td>0.343</td><td>58.8</td></tr>
+<tr><th>Both providers</th><td>26.453</td><td>0.381</td><td>0.392</td><td>36.9</td></tr>
 </tbody>
 </table>
-<p class="note">The chart uses simulated exam results and JavaScript in your browser. The timings come from separate native Blood 0.0.23 benchmarks on Linux under WSL. Each edit batch replaces 10,000 rows. Storage numbers count field values and counters, excluding spare capacity and metadata.</p>
-<a href="https://github.com/Dava96/columns/tree/main/examples/grades">Explore the benchmark and memory measurements ↗</a>
+<p class="note">The interactive report uses generated data in JavaScript. This table shows fixed measurements from Blood 0.0.23 on Linux under WSL. Build includes generating the rows and teardown. Peak RSS includes the entire process.</p>
+<a href="https://github.com/Dava96/columns/tree/main/examples/sales">Explore the benchmark and memory measurements ↗</a>
 </div></section>
 <footer>independent Blood package · <a href="https://github.com/Dava96/columns">Dava96/columns ↗</a></footer>
 </main>

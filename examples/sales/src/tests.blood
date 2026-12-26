@@ -1,0 +1,41 @@
+namespace sales
+
+priv fn order(country: str, stamp: u64) -> Order {
+    Order { customer: "David", country: country.clone(), placed_ms: stamp, cents: 4200 }
+}
+
+test "month boundaries and rejected edits leave every column aligned" {
+    let rows = MonthlyOrders.new(capacity: 4, placed_ms_month: january())
+    assert !rows.push(order("Japan", START - 1))
+    assert !rows.push(order("Japan", END))
+    assert rows.push(order("France", START))
+    assert rows.push(order("France", START + WEEK.to_u64() - 1))
+    assert rows.push(order("France", START + WEEK.to_u64()))
+    assert rows.push(order("Canada", END - 1))
+    assert rows.len() == 4
+    assert count_before(rows, "France", WEEK) == 2
+    assert !rows.set(0, order("Japan", END))
+    assert rows.get(0) is .Some(r) && r.country == "France" && r.placed_ms == START
+    assert lookup(rows.view_of().country, "Japan") is .None
+    assert rows.swap_remove(0)
+    assert rows.get(0) is .Some(t) && t.country == "Canada" && t.placed_ms == END - 1
+    assert count_before(rows, "France", WEEK) == 1
+    rows.clear()
+    assert lookup(rows.view_of().country, "France") is .None
+    assert rows.push(order("Japan", START))
+    assert count_before(rows, "Japan", WEEK) == 1
+}
+
+test "one byte of country IDs permits 256 distinct labels" {
+    let rows = MonthlyOrders.new(capacity: 257, placed_ms_month: january())
+    for i in 0..256 {
+        assert rows.push(order("country-$i", START))
+    }
+    assert !rows.push(order("extra", START))
+    assert !rows.set(0, order("extra", START))
+    assert rows.push(order("country-255", START))
+    assert count_before(rows, "country-255", WEEK) == 2
+    assert rows.get(0) is .Some(o) && o.country == "country-0"
+    rows.clear()
+    assert rows.push(order("extra", START))
+}

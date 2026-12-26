@@ -1,0 +1,324 @@
+namespace sales
+
+@derive(std.SoA)
+struct Stock { customer: str, country: str, placed_ms: u64, cents: u64 }
+
+@derive(columns.Layout)
+struct Vectors { row: Order }
+
+@derive(columns.Layout)
+struct Countries { row: Order, country: CountryDictionary }
+
+@derive(columns.Layout)
+struct Times { row: Order, placed_ms: MonthOffset }
+
+const N: u64 = 1000000
+
+priv fn sample(i: u64) -> Order {
+    let country = match ((i * 7919 + 31) % N) / 125000 {
+        0 => "United Kingdom"
+        1 => "France"
+        2 => "Portugal"
+        3 => "Germany"
+        4 => "Japan"
+        5 => "Canada"
+        6 => "Australia"
+        _ => "Ireland"
+    }
+    let customer = match i % 4 {
+        0 => "David"
+        1 => "Sarah"
+        2 => "James"
+        _ => "Emma"
+    }
+    let slot = (i * 104729 + 7) % N
+    Order { customer, country, placed_ms: START + slot * (END - START) / N, cents: 100 + i % 9900 }
+}
+
+@inline(never)
+priv fn scan(names: [str], times: [u64], country: str) -> u64 {
+    let count = 0u64
+    for i in 0..names.len() {
+        if names[i] == country && times[i] >= START && times[i] < START + WEEK.to_u64() { count += 1 }
+    }
+    count
+}
+
+@inline(never)
+priv fn build_stock(n: u64) -> Stock.SoA {
+    let rows = Stock.SoA.with_capacity(n)
+    for i in 0..n {
+        let r = sample(i)
+        rows.push(move Stock { customer: r.customer, country: r.country, placed_ms: r.placed_ms, cents: r.cents })
+    }
+    rows
+}
+
+@inline(never)
+priv fn edit_stock(mut rows: Stock.SoA, salt: u64, edits: u64) -> u64 {
+    for i in 0..edits {
+        let j = i * 7919 % rows.len()
+        let r = sample(i + salt)
+        let ok = try { rows.set(j, move Stock { customer: r.customer, country: r.country, placed_ms: r.placed_ms, cents: r.cents })?; true } catch { std.NotFound {} => false }
+        assert ok
+    }
+    rows.view_of().cents[0]
+}
+
+pub fn bench_build_stock(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_stock(N).len() }
+    total
+}
+
+pub fn bench_query_stock(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_stock(N)
+    let total = 0u64
+    while b.step() { total += scan(rows.view_of().country, rows.view_of().placed_ms, "United Kingdom") }
+    total
+}
+
+pub fn bench_edits_stock(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_stock(N)
+    let salt = 0u64
+    let total = 0u64
+    while b.step() {
+        total += edit_stock(mut rows,salt,10000)
+        salt = (salt + 7919) % N
+    }
+    total
+}
+
+@inline(never)
+priv fn build_vectors(n: u64) -> Vectors.Rows {
+    let rows = Vectors.new(capacity: n)
+    for i in 0..n {
+        let r = sample(i)
+        assert rows.push_owned(move r)
+    }
+    rows
+}
+
+@inline(never)
+priv fn edit_vectors(mut rows: Vectors.Rows, salt: u64, edits: u64) -> u64 {
+    for i in 0..edits {
+        let j = i * 7919 % rows.len()
+        let r = sample(i + salt)
+        assert rows.set(j,r)
+    }
+    rows.view_of().cents[0]
+}
+
+pub fn bench_build_vectors(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_vectors(N).len() }
+    total
+}
+
+pub fn bench_query_vectors(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_vectors(N)
+    let total = 0u64
+    while b.step() { total += scan(rows.view_of().country, rows.view_of().placed_ms, "United Kingdom") }
+    total
+}
+
+pub fn bench_edits_vectors(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_vectors(N)
+    let salt = 0u64
+    let total = 0u64
+    while b.step() {
+        total += edit_vectors(mut rows,salt,10000)
+        salt = (salt + 7919) % N
+    }
+    total
+}
+
+@inline(never)
+priv fn build_countries(n: u64) -> Countries.Rows {
+    let rows = Countries.new(capacity: n)
+    for i in 0..n {
+        let r = sample(i)
+        assert rows.push_owned(move r)
+    }
+    rows
+}
+
+@inline(never)
+priv fn query_countries(rows: Countries.Rows, country: str) -> u64 {
+    let v = rows.view_of()
+    let .Some(id) = lookup(v.country, country) else { return 0 }
+    let ids = codes(v.country)
+    let count = 0u64
+    for i in 0..rows.len() {
+        if ids[i] == id && v.placed_ms[i] >= START && v.placed_ms[i] < START + WEEK.to_u64() { count += 1 }
+    }
+    count
+}
+
+@inline(never)
+priv fn edit_countries(mut rows: Countries.Rows, salt: u64, edits: u64) -> u64 {
+    for i in 0..edits {
+        let j = i * 7919 % rows.len()
+        let r = sample(i + salt)
+        assert rows.set(j,r)
+    }
+    rows.view_of().cents[0]
+}
+
+pub fn bench_build_countries(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_countries(N).len() }
+    total
+}
+
+pub fn bench_query_countries(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_countries(N)
+    let total = 0u64
+    while b.step() { total += query_countries(rows, "United Kingdom") }
+    total
+}
+
+pub fn bench_edits_countries(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_countries(N)
+    let salt = 0u64
+    let total = 0u64
+    while b.step() {
+        total += edit_countries(mut rows,salt,10000)
+        salt = (salt + 7919) % N
+    }
+    total
+}
+
+@inline(never)
+priv fn build_times(n: u64) -> Times.Rows {
+    let rows = Times.new(capacity: n, placed_ms_month: january())
+    for i in 0..n {
+        let r = sample(i)
+        assert rows.push_owned(move r)
+    }
+    rows
+}
+
+@inline(never)
+priv fn query_times(rows: Times.Rows, country: str) -> u64 {
+    let v = rows.view_of()
+    let times = offsets(v.placed_ms)
+    let count = 0u64
+    for i in 0..rows.len() {
+        if v.country[i] == country && times[i] < WEEK { count += 1 }
+    }
+    count
+}
+
+@inline(never)
+priv fn edit_times(mut rows: Times.Rows, salt: u64, edits: u64) -> u64 {
+    for i in 0..edits {
+        let j = i * 7919 % rows.len()
+        let r = sample(i + salt)
+        assert rows.set(j,r)
+    }
+    rows.view_of().cents[0]
+}
+
+pub fn bench_build_times(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_times(N).len() }
+    total
+}
+
+pub fn bench_query_times(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_times(N)
+    let total = 0u64
+    while b.step() { total += query_times(rows, "United Kingdom") }
+    total
+}
+
+pub fn bench_edits_times(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_times(N)
+    let salt = 0u64
+    let total = 0u64
+    while b.step() {
+        total += edit_times(mut rows,salt,10000)
+        salt = (salt + 7919) % N
+    }
+    total
+}
+
+@inline(never)
+priv fn build_both(n: u64) -> MonthlyOrders.Rows {
+    let rows = MonthlyOrders.new(capacity: n, placed_ms_month: january())
+    for i in 0..n {
+        let r = sample(i)
+        assert rows.push_owned(move r)
+    }
+    rows
+}
+
+@inline(never)
+priv fn edit_both(mut rows: MonthlyOrders.Rows, salt: u64, edits: u64) -> u64 {
+    for i in 0..edits {
+        let j = i * 7919 % rows.len()
+        let r = sample(i + salt)
+        assert rows.set(j,r)
+    }
+    rows.view_of().cents[0]
+}
+
+pub fn bench_build_both(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_both(N).len() }
+    total
+}
+
+pub fn bench_query_both(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_both(N)
+    let total = 0u64
+    while b.step() { total += count_before(rows, "United Kingdom", WEEK) }
+    total
+}
+
+pub fn bench_edits_both(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_both(N)
+    let salt = 0u64
+    let total = 0u64
+    while b.step() {
+        total += edit_both(mut rows,salt,10000)
+        salt = (salt + 7919) % N
+    }
+    total
+}
+
+priv fn matches(r: Order) -> bool {
+    r.country == "United Kingdom" && r.placed_ms >= START && r.placed_ms < START + WEEK.to_u64()
+}
+
+test "five layouts agree with plain orders before and after replacement" {
+    let n = 1024u64
+    let expected = 0u64
+    let changed = 0u64
+    for i in 0..n {
+        if matches(sample(i)) { expected += 1 }
+        if matches(sample(i + 7919)) { changed += 1 }
+    }
+    assert expected > 0 && changed != expected
+    let stock = build_stock(n)
+    assert scan(stock.view_of().country, stock.view_of().placed_ms, "United Kingdom") == expected
+    assert edit_stock(mut stock,7919,n) == sample(7919).cents
+    assert scan(stock.view_of().country, stock.view_of().placed_ms, "United Kingdom") == changed
+    let vectors = build_vectors(n)
+    assert scan(vectors.view_of().country, vectors.view_of().placed_ms, "United Kingdom") == expected
+    assert edit_vectors(mut vectors,7919,n) == sample(7919).cents
+    assert scan(vectors.view_of().country, vectors.view_of().placed_ms, "United Kingdom") == changed
+    let countries = build_countries(n)
+    assert query_countries(countries, "United Kingdom") == expected
+    assert edit_countries(mut countries,7919,n) == sample(7919).cents
+    assert query_countries(countries, "United Kingdom") == changed
+    let times = build_times(n)
+    assert query_times(times, "United Kingdom") == expected
+    assert edit_times(mut times,7919,n) == sample(7919).cents
+    assert query_times(times, "United Kingdom") == changed
+    let both = build_both(n)
+    assert count_before(both, "United Kingdom", WEEK) == expected
+    assert edit_both(mut both,7919,n) == sample(7919).cents
+    assert count_before(both, "United Kingdom", WEEK) == changed
+}

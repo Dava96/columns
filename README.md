@@ -2,6 +2,8 @@
 
 Columns gives developers field-level control over structure-of-arrays storage in Blood. By leveraging knowledge of their data and access patterns, developers can reduce memory consumption and accelerate specific queries whilst preserving ordinary Blood structs.
 
+[View the visualisation](https://dava96.github.io/columns/)
+
 Tested on **Blood 0.0.23**. The library uses only the standard library and requests no host capabilities.
 
 ## Install
@@ -15,115 +17,70 @@ blood check
 
 Commit the updated `package.blood` and `package.lock`. Blood resolves the package from the repository root. Use `columns.` directly in your source.
 
-## Worked example · Exam results in a spreadsheet
+## Worked example · A monthly sales report
 
-Suppose you’re building a spreadsheet that holds 100,000 exam results in memory. A teacher wants to know how many students would pass English if the pass mark rose from 60 to 70. Each time the teacher moves the slider, the spreadsheet counts marks at or above the new threshold.
+A shop opens its January sales export in a desktop app. The file is already in memory. Each time the shop owner changes the country or date filter, the app counts matching orders. For example, **how many UK orders arrived in the first seven days of January?**
 
-Only the English column matters for this calculation. We’ll start with a compact representation using `Codec`, then use a custom `Column` to speed up repeated counts. Both layouts keep the same `Student` struct.
+The app knows two things about the export that Blood can’t infer from an `Order`.
 
-**[Try the interactive example ↗](https://dava96.github.io/columns/)** — Move the pass mark and switch between a default vector, a codec and a custom column to compare memory use and the work each count requires.
+- **Countries repeat.** The shop ships to eight countries. Store each distinct name once and keep a one-byte ID on each order.
+- **Every timestamp falls within one month.** Store the number of milliseconds since midnight on 1 January UTC. Even a 31-day month fits in a `u32`.
 
-The spreadsheet uses `u64` for whole numbers. We know that English marks range from 0 to 100, so we can store each one in a single byte. The spreadsheet can keep reading and writing ordinary `Student` rows. Fields omitted from the layout keep their default vectors.
-
-To try it, run `blood new grades`, enter the new folder, install columns and replace `main.blood` with this file.
+Customer names can vary freely. Both `customer` and `cents` keep their default vectors.
 
 ```blood
-namespace grades
-
-@derive(Copy)
-struct Student { id: u64, maths: u64, english: u64 }
-
-@derive(Copy)
-struct Grade {}
-
-impl columns.Codec<u64,u8> for Grade {
-    fn accepts(mark: u64) -> bool { mark <= 100 }
-    fn encode(mark: u64) -> u8 { mark.to_u8() }
-    fn decode(mark: u8) -> u64 { mark.to_u64() }
+struct Order {
+    customer: str,
+    country: str,
+    placed_ms: u64,
+    cents: u64,
 }
 
 @derive(columns.Layout)
-struct Results {
-    row: Student,
-    english: columns.Encoded<u8,Grade>,
+struct MonthlyOrders {
+    row: Order,
+    country: CountryDictionary,
+    placed_ms: MonthOffset,
 }
-
-fn passing(rows: Results.Rows, pass_mark: u8) -> u64 {
-    let count = 0u64
-    for mark in rows.view_of().english.values() {
-        if mark >= pass_mark { count += 1 }
-    }
-    count
-}
-
-pub fn main() {
-    let rows = Results.new(capacity: 100000)
-    assert rows.push(Student { id: 1, maths: 80, english: 60 })
-    assert rows.push(Student { id: 2, maths: 72, english: 85 })
-    assert !rows.push(Student { id: 3, maths: 90, english: 101 })
-
-    assert passing(rows, 60) == 2
-    assert passing(rows, 70) == 1
-    assert rows.get(0) is .Some(student) && student.english == 60
-}
-
-test "change the pass mark" { main() }
 ```
 
-Run `blood test --engine vm` or `blood run` with a native toolchain. The example exits silently on success.
-
-### What does Codec buy us?
-
-The three methods on `Grade` define the valid range and the conversion in each direction. The package handles allocation, edits, removal and decoding. A mark of 101 is rejected even though it fits in a byte. The scan can read the stored bytes directly because this conversion preserves numerical order.
-
-For 100,000 rows, English takes 100,000 bytes instead of 800,000. Across all three fields the payload falls from 2.4 MB to 1.7 MB, excluding spare capacity and metadata. If your row already uses `u8` and validation happens elsewhere, a plain vector is simpler and just as small.
-
-### What if the slider moves frequently?
-
-A [custom Column](examples/grades/src/distribution.blood) can keep a counter for each possible mark. To count passes at 70, it sums the 31 counters for 70 through 100. Editing a mark updates the old and new counters. This costs 808 extra bytes per sheet and avoids scanning every row on each slider movement.
-
-The [runnable spreadsheet](examples/grades/src/main.blood) combines both providers on one row type.
+The application defines [CountryDictionary](examples/sales/src/countries.blood) and [MonthOffset](examples/sales/src/month.blood) using `columns.Column`. The layout tells Columns where to use them. Code that creates and reads an order still uses the original country name and Unix timestamp.
 
 ```blood
-@derive(columns.Layout)
-struct Sheet {
-    row: Student,
-    maths: columns.Encoded<u8,Grade>,
-    english: GradeDistribution,
-}
+let orders = MonthlyOrders.new(capacity: 3, placed_ms_month: january())
+assert orders.push(Order { customer: "David", country: "United Kingdom", placed_ms: START, cents: 4200 })
+assert orders.push(Order { customer: "Sarah", country: "United Kingdom", placed_ms: START + 1500, cents: 1850 })
+assert orders.push(Order { customer: "James", country: "Australia", placed_ms: START + 3000, cents: 9400 })
+assert count_before(orders, "United Kingdom", WEEK) == 2
 ```
 
-With this layout, `sheet.view_of().english.passing(70)` returns the count. Finding the students' names or IDs still requires identifying the matching rows.
+Here’s how those three rows look in memory with the custom providers.
 
-### When does it pay off?
+| Customer | Country ID | Offset (ms) | Cents |
+| --- | ---: | ---: | ---: |
+| David | 0 | 0 | 4200 |
+| Sarah | 0 | 1500 | 1850 |
+| James | 1 | 3000 | 9400 |
 
-The [benchmark](examples/grades/README.md) varies only English to isolate each choice. Times are **microseconds** for 100,000 rows on Blood 0.0.23 under WSL. The last two columns include 10,000 row replacements and either one count at the end or a count every 1,000 edits. Only the build column includes construction.
+The dictionary maps `United Kingdom` to `0` and `Australia` to `1`. The [count function](examples/sales/src/main.blood) looks up the country once, then scans only IDs and offsets. It counts ID `0` with an offset below `604800000` ms. The start of 8 January is excluded.
 
-| Layout | Build | Count | 10k writes | Writes + 1 count | Writes + 10 counts |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `std.SoA` u64 | 274.19 | 9.76 | 44.72 | 55.98 | 145.85 |
-| `columns.Layout` default vectors | 277.25 | 9.75 | 62.86 | 72.69 | 161.60 |
-| `std.SoA` u8 | 282.51 | 10.95 | 45.84 | 56.11 | 155.30 |
-| `Codec` u64 → u8 | 277.42 | 10.93 | 61.27 | 71.80 | 169.42 |
-| `Column` with histogram | 355.83 | 0.017 | 94.06 | 93.57 | 92.41 |
+Run the complete example from a checkout with `blood run --release sales.main`.
 
-- **Default vectors** matched the stock u64 scan closely. Replacing rows took about 41% longer.
-- **Codec** matched the stock byte scan closely. It saved space compared with u64, but counting took about 12% longer.
-- **GradeDistribution** took 67% longer than stock u64 for edits plus one count and 37% less time for edits plus ten counts. Building it cost an extra 82 µs, enough to outweigh the saving if you discard the sheet after just one such batch.
+### Benchmark · One million orders
 
-### How much memory does it use?
+We built each layout from the same generated January orders, counted UK orders in the first week and replaced 10,000 scattered rows. Lower is better in every column.
 
-| Layout | Payload for 100,000 rows | Peak RSS during build |
-| --- | ---: | ---: |
-| `std.SoA` u64 | 2,400,000 bytes | 4.0 MiB |
-| Default vectors | 2,400,000 bytes | 4.0 MiB |
-| `std.SoA` u8 | 1,700,000 bytes | 3.3 MiB |
-| `Codec` u64 → u8 | 1,700,000 bytes | 3.1 MiB |
-| `Column` with histogram | 1,700,808 bytes | 3.2 MiB |
+| Layout | Build (ms) | Count (ms) | 10k edits (ms) | Peak build RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Blood std.SoA | 9.526 | 2.798 | 0.350 | 62.6 |
+| Default vectors | 9.580 | 2.737 | 0.352 | 62.6 |
+| Country IDs | 18.384 | 0.538 | 0.396 | 40.7 |
+| Time offsets | 9.422 | 2.644 | 0.343 | 58.8 |
+| Both providers | 26.453 | 0.381 | 0.392 | 36.9 |
 
-Compressing English saves **700,000 bytes (29.2% of the row data)**. The combined `Sheet` above also compresses maths, bringing its calculated payload to 1,000,808 bytes including counters. The benchmark keeps maths at u64 to isolate English.
+With both providers, the count ran **7.3× faster** than Blood’s `std.SoA` and peak process memory during construction fell **41%**. The tradeoff was a **2.8× longer build** and **12% longer edits**. Country IDs alone delivered most of the improvement. For a single count, building the default vectors and scanning once took less time overall.
 
-Payload is calculated from 100,000 rows plus any counters. It excludes spare capacity, vector metadata and allocator overhead. Peak resident set size (RSS) measures the whole benchmark process, including the runtime. Each RSS value is the median of three runs reported to 0.1 MiB. Differences of a few tenths can vary between runs. See [memory by workload](examples/grades/README.md#memory-consumption) for reads and writes.
+These are medians of three 25-sample runs on Blood 0.0.23, native `-O3` under WSL. Build includes generating rows and teardown. It excludes reading and parsing a CSV. Peak RSS covers the whole process. See the [benchmark method and memory by workload](examples/sales/README.md) and [raw results](examples/sales/results.csv).
 
 ## Choose a storage strategy
 
@@ -141,7 +98,7 @@ The example providers live in the application. Mix them on one layout without re
 
 ## Develop locally
 
-The root package is the library. The [spreadsheet](examples/grades), [battle](examples/battle) and [shop](examples/quickstart) examples are workspace members with their own tests and benchmarks.
+The root package is the library. The [monthly sales report](examples/sales), [battle](examples/battle) and [shop](examples/quickstart) examples are workspace members with their own tests and benchmarks.
 
 ```sh
 blood pkg lock
@@ -154,7 +111,7 @@ With a native toolchain, run the guarded suite, example application and benchmar
 
 ```sh
 blood test --release --guard
-blood run --release grades.main
+blood run --release sales.main
 blood run --release battle.main
 blood run --release shop.main
 cd examples/quickstart

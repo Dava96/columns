@@ -1,0 +1,28 @@
+namespace sales
+
+// UTC milliseconds, including start and excluding end.
+@derive(Copy)
+struct Month { start: u64, end: u64 }
+
+@columns.SoA(config: "month")
+struct MonthOffset { priv month: Month, priv data: Vec<u32> }
+
+impl columns.Configured<Month> for MonthOffset {
+    fn configured(arg: Month, capacity: u64) -> Self {
+        MonthOffset { month: arg, data: Vec.with_capacity<u32>(capacity) }
+    }
+}
+
+impl columns.Column<u64> for MonthOffset {
+    fn size(c: Self) -> u64 { c.data.len() }
+    fn accepts(c: Self, x: u64) -> bool {
+        x >= c.month.start && x < c.month.end && x - c.month.start <= 4294967295u64
+    }
+    fn add(mut c: Self, x: u64) { c.data.push((x - c.month.start).to_u32()) }
+    fn write(mut c: Self, i: u64, x: u64) { c.data[i] = (x - c.month.start).to_u32() }
+    fn read(c: Self, i: u64) -> u64 { c.month.start + c.data[i].to_u64() }
+    fn erase(mut c: Self, i: u64) { let _ = c.data.swap_remove(i) ?? 0u32 }
+    fn reset(mut c: Self) { c.data.clear() }
+}
+
+fn offsets(c: MonthOffset) -> [u32] from { c } { c.data.view_of() }

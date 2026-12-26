@@ -1,0 +1,42 @@
+namespace sales
+
+// Map keys stay in insertion order. Entries live until reset, so IDs
+// survive updates and swap removal within this dictionary.
+@columns.SoA(with_capacity)
+struct CountryDictionary { priv table: Map<str,u8>, priv ids: Vec<u8> }
+
+fn CountryDictionary.new(capacity: u64) -> CountryDictionary {
+    CountryDictionary { table: Map.new<str,u8>(), ids: Vec.with_capacity<u8>(capacity) }
+}
+
+fn lookup(c: CountryDictionary, text: str) -> Option<u8> { c.table.lookup_str(text) }
+fn codes(c: CountryDictionary) -> view Vec<u8> from { c } { c.ids }
+
+fn intern(mut c: CountryDictionary, text: str) -> u8 {
+    if lookup(c, text) is .Some(id) { return id }
+    let id = c.table.len().to_u8()
+    c.table.insert(text.clone(), id)
+    id
+}
+
+impl columns.Column<str> for CountryDictionary {
+    fn size(c: Self) -> u64 { c.ids.len() }
+    fn accepts(c: Self, x: str) -> bool {
+        c.table.len() <= 255u64 || lookup(c, x) is .Some(_)
+    }
+    fn add(mut c: Self, x: str) {
+        let id = intern(mut c, x)
+        c.ids.push(id)
+    }
+    fn write(mut c: Self, i: u64, x: str) {
+        let id = intern(mut c, x)
+        c.ids[i] = id
+    }
+    fn read(c: Self, i: u64) -> str { c.table.keys_view()[c.ids[i].to_u64()].clone() }
+    fn erase(mut c: Self, i: u64) { let _ = c.ids.swap_remove(i) ?? 0u8 }
+    fn reset(mut c: Self) { c.ids.clear(); c.table.clear() }
+}
+
+impl columns.WithCapacity for CountryDictionary {
+    fn with_capacity(n: u64) -> Self { CountryDictionary.new(n) }
+}

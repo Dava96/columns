@@ -1,0 +1,46 @@
+namespace sales
+
+struct Order {
+    customer: str,
+    country: str,
+    placed_ms: u64,
+    cents: u64,
+}
+
+@derive(columns.Layout)
+struct MonthlyOrders {
+    row: Order,
+    country: CountryDictionary,
+    placed_ms: MonthOffset,
+}
+
+const START: u64 = 1767225600000
+const END: u64 = 1769904000000
+const WEEK: u32 = 604800000
+
+fn january() -> Month { Month { start: START, end: END } }
+
+@inline(never)
+fn count_before(rows: MonthlyOrders.Rows, country: str, limit_ms: u32) -> u64 {
+    let v = rows.view_of()
+    let .Some(id) = lookup(v.country, country) else { return 0 }
+    let ids = codes(v.country)
+    let times = offsets(v.placed_ms)
+    let count = 0u64
+    for i in 0..ids.len() {
+        if ids[i] == id && times[i] < limit_ms { count += 1 }
+    }
+    count
+}
+
+pub fn main() {
+    let orders = MonthlyOrders.new(capacity: 3, placed_ms_month: january())
+    assert orders.push(Order { customer: "David", country: "United Kingdom", placed_ms: START, cents: 4200 })
+    assert orders.push(Order { customer: "Sarah", country: "United Kingdom", placed_ms: START + 1500, cents: 1850 })
+    assert orders.push(Order { customer: "James", country: "Australia", placed_ms: START + 3000, cents: 9400 })
+    assert count_before(orders, "United Kingdom", WEEK) == 2
+    assert count_before(orders, "France", WEEK) == 0
+    assert orders.get(1) is .Some(o) && o.customer == "Sarah" && o.country == "United Kingdom" && o.placed_ms == START + 1500
+}
+
+test "monthly report" { main() }
