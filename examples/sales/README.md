@@ -1,6 +1,6 @@
 # Monthly sales report
 
-[View the visualisation](https://dava96.github.io/columns/) · [Run the example](src/main.blood) · [Read the benchmark](src/bench.blood) · [Download results](results.csv)
+[View the visualisation](https://columns.bloodpkgs.org/) · [Run the example](src/main.blood) · [Read the benchmark](src/bench.blood) · [Download results](results.csv)
 
 The input represents a January 2026 sales export already parsed into orders. The report counts orders from the United Kingdom from 1 January up to, but excluding, 8 January UTC. The generated million-row sample has 28,234 matches.
 

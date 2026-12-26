@@ -2,7 +2,7 @@
 
 Columns gives developers field-level control over structure-of-arrays storage in Blood. By leveraging knowledge of their data and access patterns, developers can reduce memory consumption and accelerate specific queries whilst preserving ordinary Blood structs.
 
-[View the visualisation](https://dava96.github.io/columns/)
+[View the visualisation](https://columns.bloodpkgs.org/)
 
 Tested on **Blood 0.0.23**. The library uses only the standard library and requests no host capabilities.
 
