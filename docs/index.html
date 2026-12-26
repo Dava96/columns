@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Columns for Blood · The pass mark</title>
+<meta name="description" content="Move the pass mark and compare three ways to store 100,000 English marks with Columns for Blood.">
+<link rel="stylesheet" href="style.css">
+<script defer src="demo.js"></script>
+</head>
+<body>
+<header><nav>
+<a class="brand" href="./"><svg width="29" height="28" viewBox="0 0 29 28" aria-hidden="true"><path fill="currentColor" d="M0 4h7v20H0zM10 4h7v20h-7z"/><path fill="#de4826" d="M20 0h7v20h-7z"/></svg>Columns <span>for Blood</span></a>
+<a href="https://github.com/Dava96/columns">GitHub ↗</a>
+</nav></header>
+<main>
+<p class="eyebrow">Interactive example <b>/</b> Exam results</p>
+<h1>How many students pass?</h1>
+<p class="lede">Move the pass mark, then change how Columns stores English scores. The same 100,000 student rows can answer the question in three different ways.</p>
+<noscript>Enable JavaScript to try the interactive example.</noscript>
+<section class="panel" aria-label="English marks">
+<div class="stats">
+<div><label for="mark">Pass mark</label><div class="value"><output for="mark" id="score">70</output><small> / 100</small></div></div>
+<div aria-live="polite"><span>Students passing</span><div class="value"><span id="passed"></span> <small id="percent"></small></div></div>
+<div><span>Students below</span><div class="value" id="failed"></div></div>
+</div>
+<div class="plot">
+<div id="bars" aria-hidden="true"></div>
+<div id="line"></div>
+<input type="range" min="0" max="100" value="70" id="mark" aria-describedby="hint">
+</div>
+<div class="ticks" aria-hidden="true"><span>0</span><span>20</span><span>40</span><span>60</span><span>80</span><span>100</span></div>
+<div id="summary"></div>
+<div class="caption" id="hint"><span>Drag the line or use the arrow keys. The pass mark counts.</span><span>Each bar shows students at one mark.</span></div>
+</section>
+<h2>What changes under the hood?</h2>
+<p>Choose how to store <code>english</code>. The <code>id</code> and <code>maths</code> fields stay in their own u64 vectors.</p>
+<div class="modes" role="group" aria-label="English storage">
+<button aria-pressed="false" data-mode="0">Default vector</button>
+<button aria-pressed="false" data-mode="1">Codec</button>
+<button aria-pressed="true" data-mode="2">Custom Column</button>
+</div>
+<section class="detail" aria-live="polite">
+<div>
+<div class="eyebrow">Work per count</div>
+<h3 id="work"></h3>
+<p id="explain"></p>
+<div class="eyebrow">Total data stored</div>
+<h3 id="payload"></h3>
+<div class="meter" aria-hidden="true"><div id="fill"></div></div>
+<p id="saving"></p>
+</div>
+<div><pre><code id="code"></code></pre>
+<a href="https://github.com/Dava96/columns/blob/main/examples/grades/src/distribution.blood" id="source">View Blood source ↗</a></div>
+</section>
+<section class="bench">
+<h2>When is the extra work worth it?</h2>
+<p>The histogram costs more to build and update. With ten counts across 10,000 edits it took 92.41 µs, compared with 161.60 µs for default vectors. With only one count, default vectors were faster.</p>
+<table>
+<caption>Blood timings in microseconds · Lower is faster</caption>
+<thead><tr><th>Layout</th><th>Build</th><th>One count</th><th>Edits + 1 count</th><th>Edits + 10 counts</th></tr></thead>
+<tbody>
+<tr><th>std.SoA u64</th><td>274.19</td><td>9.76</td><td>55.98</td><td>145.85</td></tr>
+<tr><th>Default vector</th><td>277.25</td><td>9.75</td><td>72.69</td><td>161.60</td></tr>
+<tr><th>Codec</th><td>277.42</td><td>10.93</td><td>71.80</td><td>169.42</td></tr>
+<tr><th>Custom Column</th><td>355.83</td><td>0.017</td><td>93.57</td><td>92.41</td></tr>
+</tbody>
+</table>
+<p class="note">The chart uses simulated exam results and JavaScript in your browser. The timings come from separate native Blood 0.0.23 benchmarks on Linux under WSL. Each edit batch replaces 10,000 rows. Storage numbers count field values and counters, excluding spare capacity and metadata.</p>
+<a href="https://github.com/Dava96/columns/tree/main/examples/grades">Explore the benchmark and memory measurements ↗</a>
+</section>
+</main>
+</body>
+</html>

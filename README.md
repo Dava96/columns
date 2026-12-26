@@ -15,9 +15,13 @@ blood check
 
 Commit the updated `package.blood` and `package.lock`. Blood resolves the package from the repository root. Use `columns.` directly in your source.
 
-## How many students pass if we raise the pass mark?
+## Worked example · Exam results in a spreadsheet
 
-A spreadsheet has 100,000 exam results in memory. Moving a slider from 60 to 70 should update the number of students who passed English. A score equal to the pass mark counts.
+Suppose you’re building a spreadsheet that holds 100,000 exam results in memory. A teacher wants to know how many students would pass English if the pass mark rose from 60 to 70. Each time the teacher moves the slider, the spreadsheet counts marks at or above the new threshold.
+
+Only the English column matters for this calculation. We’ll start with a compact representation using `Codec`, then use a custom `Column` to speed up repeated counts. Both layouts keep the same `Student` struct.
+
+**[Try the interactive example ↗](https://dava96.github.io/columns/)** — Move the pass mark and switch between a default vector, a codec and a custom column to compare memory use and the work each count requires.
 
 The spreadsheet uses `u64` for whole numbers. We know that English marks range from 0 to 100, so we can store each one in a single byte. The spreadsheet can keep reading and writing ordinary `Student` rows. Fields omitted from the layout keep their default vectors.
 
