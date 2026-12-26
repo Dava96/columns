@@ -6,7 +6,7 @@
 <title>Columns for Blood · Monthly sales report</title>
 <meta name="description" content="Explore country IDs and timestamp offsets in a monthly sales report built with Columns for Blood.">
 <link rel="stylesheet" href="style.css?v=3">
-<script defer src="demo.js?v=3"></script>
+<script defer src="demo.js?v=4"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -31,7 +31,7 @@ store <mark>smaller values</mark> and speed up <mark>repeated queries</mark>.</p
 <section class="band">
 <div class="rail"><h2>monthly sales</h2>
 <p>a shop opens its January 2026 sales export. how much space could it save?</p>
-<p>switch layouts to compare three sample orders.</p></div>
+<p>switch layouts. the stored values change while the shop owner sees the same orders.</p></div>
 <div class="panel">
 <div class="modes" role="group" aria-label="Storage layout">
 <button aria-pressed="false" data-mode="0">Default vectors</button>
@@ -40,11 +40,18 @@ store <mark>smaller values</mark> and speed up <mark>repeated queries</mark>.</p
 <button aria-pressed="true" data-mode="3">Both</button>
 </div>
 <table class="orders">
+<caption>How the three orders are stored</caption>
 <thead><tr><th>Customer</th><th id="countryHead"></th><th id="timeHead"></th><th>Cents</th></tr></thead>
 <tbody id="preview"></tbody>
 </table>
 <p class="key" id="key"></p>
 <p class="key" id="origin"></p>
+<table class="orders">
+<caption>What the shop owner sees · UK orders in the first week</caption>
+<thead><tr><th>Customer</th><th>Country</th><th>Placed (UTC)</th><th>Cents</th></tr></thead>
+<tbody id="displayRows"></tbody>
+</table>
+<p>The app stores each order once. Its filter reads the country and time columns directly. When the app calls <code>orders.get(i)</code> for a match, Columns reconstructs the original <code>Order</code> for display.</p>
 <div class="comparison" aria-live="polite">
 <div class="meterRow"><span>default</span><div class="meter"><div></div></div><strong>64 B</strong></div>
 <div class="meterRow"><span>selected</span><div class="meter"><div id="fill"></div></div><strong id="rowBytes"></strong></div>

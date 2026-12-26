@@ -21,6 +21,8 @@ Commit the updated `package.blood` and `package.lock`. Blood resolves the packag
 
 A shop opens its January sales export in a desktop app. The file is already in memory. Each time the shop owner changes the country or date filter, the app counts matching orders. For example, **how many UK orders arrived in the first seven days of January?**
 
+**The shop owner sees the same orders whichever layout you choose.** The app stores each order once. You can write a specialised filter that reads the compact columns directly, while the code that displays an order keeps using the original `Order` fields.
+
 The app knows two things about the export that Blood can’t infer from an `Order`.
 
 - **Countries repeat.** The shop ships to eight countries. Store each distinct name once and keep a one-byte ID on each order.
@@ -54,7 +56,9 @@ assert orders.push(Order { customer: "James", country: "Australia", placed_ms: S
 assert count_before(orders, "United Kingdom", WEEK) == 2
 ```
 
-Here’s how those three rows look in memory with the custom providers.
+### What the filter reads
+
+The application supplies [`count_before`](examples/sales/src/main.blood). Columns generates the storage and accessors. It doesn’t automatically rewrite an existing filter. With both providers, the three rows are stored like this.
 
 | Customer | Country ID | Offset (ms) | Cents |
 | --- | ---: | ---: | ---: |
@@ -62,7 +66,17 @@ Here’s how those three rows look in memory with the custom providers.
 | Sarah | 0 | 1500 | 1850 |
 | James | 1 | 3000 | 9400 |
 
-The dictionary maps `United Kingdom` to `0` and `Australia` to `1`. The [count function](examples/sales/src/main.blood) looks up the country once, then scans only IDs and offsets. It counts ID `0` with an offset below `604800000` ms. The start of 8 January is excluded.
+The dictionary maps `United Kingdom` to `0` and `Australia` to `1`. The filter looks up the country once, then scans only IDs and offsets. It counts ID `0` with an offset below `604800000` ms. The start of 8 January is excluded.
+
+### What the shop owner sees
+
+When the app displays Sarah’s order, `orders.get(1)` reconstructs an ordinary `Order`. The country provider turns ID `0` back into `United Kingdom`, and the time provider adds `1500` ms to the start of January. The display code needs no knowledge of either encoding.
+
+```blood
+assert orders.get(1) is .Some(o) && o.customer == "Sarah" && o.country == "United Kingdom" && o.placed_ms == START + 1500 && o.cents == 1850
+```
+
+The benchmark below measures counting matches. Displaying individual orders also costs time to reconstruct the rows you read.
 
 Run the complete example from a checkout with `blood run --release sales.main`.
 

@@ -20,14 +20,28 @@ function showLayout() {
   el("countryHead").textContent = ids ? "Country ID" : "Country";
   el("timeHead").textContent = offsets ? "Offset (ms)" : "Unix time (ms)";
   el("preview").replaceChildren();
+  el("displayRows").replaceChildren();
+  const labels = [...new Set(sample.map(row => row[1]))];
+  const target = ids ? labels.indexOf("United Kingdom") : "United Kingdom";
+  const cutoff = (offsets ? 0 : start) + 7 * dayMs;
   for (const [name, country, delta, cents] of sample) {
     const row = el("preview").insertRow();
-    const values = [name, ids ? Number(country === "Australia") : country, offsets ? delta : start + delta, cents];
+    const values = [name, ids ? labels.indexOf(country) : country, offsets ? delta : start + delta, cents];
     values.forEach((v, i) => {
       const cell = row.insertCell();
       cell.textContent = v;
       if ((i === 1 && ids) || (i === 2 && offsets)) cell.className = "encoded";
     });
+    // Only the filter needs to know which representation it scans.
+    const [customer, storedCountry, storedTime, amount] = values;
+    if (storedCountry !== target || storedTime >= cutoff) continue;
+    const originalCountry = ids ? labels[storedCountry] : storedCountry;
+    const originalTime = offsets ? start + storedTime : storedTime;
+    const date = new Date(originalTime).toISOString().slice(0, 23).replace("T", " ");
+    const display = el("displayRows").insertRow();
+    for (const value of [customer, originalCountry, date, amount]) {
+      display.insertCell().textContent = value;
+    }
   }
   el("key").textContent = ids
     ? "Dictionary for these rows · 0 = United Kingdom, 1 = Australia. Each ID takes one byte."

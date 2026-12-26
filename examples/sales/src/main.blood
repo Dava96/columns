@@ -40,7 +40,7 @@ pub fn main() {
     assert orders.push(Order { customer: "James", country: "Australia", placed_ms: START + 3000, cents: 9400 })
     assert count_before(orders, "United Kingdom", WEEK) == 2
     assert count_before(orders, "France", WEEK) == 0
-    assert orders.get(1) is .Some(o) && o.customer == "Sarah" && o.country == "United Kingdom" && o.placed_ms == START + 1500
+    assert orders.get(1) is .Some(o) && o.customer == "Sarah" && o.country == "United Kingdom" && o.placed_ms == START + 1500 && o.cents == 1850
 }
 
 test "monthly report" { main() }
