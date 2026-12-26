@@ -1,0 +1,4 @@
+Package {
+    name: "battle", src: "src", entry: "battle.main", caps: [],
+    deps: [Dep { name: "columns", source: .Path { path: "../.." } }]
+}

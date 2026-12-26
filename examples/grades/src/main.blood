@@ -1,0 +1,47 @@
+namespace grades
+
+@derive(Copy)
+struct Student { id: u64, maths: u64, english: u64 }
+
+@derive(Copy)
+struct Grade {}
+
+impl columns.Codec<u64,u8> for Grade {
+    fn accepts(mark: u64) -> bool { mark <= 100 }
+    fn encode(mark: u64) -> u8 { mark.to_u8() }
+    fn decode(mark: u8) -> u64 { mark.to_u64() }
+}
+
+@derive(columns.Layout)
+struct Results {
+    row: Student,
+    english: columns.Encoded<u8,Grade>,
+}
+
+fn passing(rows: Results.Rows, pass_mark: u8) -> u64 {
+    let count = 0u64
+    for mark in rows.view_of().english.values() {
+        if mark >= pass_mark { count += 1 }
+    }
+    count
+}
+
+pub fn main() {
+    let rows = Results.new(capacity: 100000)
+    assert rows.push(Student { id: 1, maths: 80, english: 60 })
+    assert rows.push(Student { id: 2, maths: 72, english: 85 })
+    assert !rows.push(Student { id: 3, maths: 90, english: 101 })
+
+    let sheet = Sheet.new(capacity: 100000)
+    for i in 0..rows.len() {
+        if rows.get(i) is .Some(s) { assert sheet.push(s) }
+    }
+    for mark in [0u8,60,70,100,101] {
+        assert sheet.view_of().english.passing(mark) == passing(rows, mark)
+    }
+    assert passing(rows, 60) == 2
+    assert passing(rows, 70) == 1
+    assert rows.get(0) is .Some(student) && student.english == 60
+}
+
+test "change the pass mark" { main() }

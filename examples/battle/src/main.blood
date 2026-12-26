@@ -1,0 +1,49 @@
+namespace battle
+
+@derive(Copy)
+struct Unit { x: f32, y: f32, health: u64 }
+
+@derive(Copy)
+struct Health {}
+
+impl columns.Codec<u64,u8> for Health {
+    fn accepts(hp: u64) -> bool { hp <= 100 }
+    fn encode(hp: u64) -> u8 { hp.to_u8() }
+    fn decode(hp: u8) -> u64 { hp.to_u64() }
+}
+
+@derive(columns.Layout)
+struct Units {
+    row: Unit,
+    health: columns.Encoded<u8,Health>,
+}
+
+fn needs_healing(units: Units.Rows, threshold: u8) -> u64 {
+    let count = 0u64
+    for hp in units.view_of().health.values() {
+        if hp > 0 && hp < threshold { count += 1 }
+    }
+    count
+}
+
+pub fn main() {
+    let units = Units.new(capacity: 1000)
+    assert units.push(Unit { x: 4.0, y: 2.0, health: 15 })
+    assert units.push(Unit { x: 7.0, y: 3.0, health: 40 })
+    assert units.push(Unit { x: 1.0, y: 9.0, health: 0 })
+
+    assert needs_healing(units, 15) == 0
+    assert needs_healing(units, 25) == 1
+    assert needs_healing(units, 50) == 2
+
+    // The same rows can also use a custom Column for repeated counts.
+    let indexed_units = Indexed.new(capacity: 1000)
+    for i in 0..units.len() {
+        if units.get(i) is .Some(unit) { assert indexed_units.push(unit) }
+    }
+    for limit in [15u8,25,50] {
+        assert indexed_units.view_of().health.below(limit) == needs_healing(units, limit)
+    }
+}
+
+test "low health warnings" { main() }

@@ -161,14 +161,18 @@ pub fn bench_ten_queries_count(mut b: std.perf.Bencher) -> u64 {
 
 ### Example measurement
 
-One 25-sample run on Blood 0.0.23, Linux x86-64 under WSL, native -O3. Both layouts start with 100,000 preallocated orders and 37,000 fulfilled flags. Each edit batch replaces 10,000 scattered rows with a changing pattern. The query count is the number of times the dashboard reads the total during that batch.
+Medians from [three 25-sample runs](dashboard_results.csv) on Blood 0.0.23, Linux x86-64 under WSL, native -O3. Both layouts start with 100,000 preallocated orders and 37,000 fulfilled flags. Each edit batch replaces 10,000 scattered rows with a changing pattern. The query count is the number of times the dashboard reads the total during that batch.
 
-| Work per iteration | Scan median µs | Maintain count median µs |
-| --- | ---: | ---: |
-| Build 100,000 rows | 131.24 | 132.96 |
-| 10,000 edits only | 50.84 | 56.01 |
-| Edits and 1 query | 54.66 | 55.40 |
-| Edits and 10 queries | 86.63 | 55.81 |
-| Edits and 100 queries | 417.82 | 55.69 |
+| Work per iteration | Scan (µs) | Counter (µs) | Scan RSS (MiB) | Counter RSS (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Build 100,000 rows | 131.70 | 134.36 | 2.4 | 2.7 |
+| 10,000 edits only | 51.13 | 55.96 | 2.3 | 2.4 |
+| Edits and 1 query | 54.42 | 55.62 | 2.4 | 2.4 |
+| Edits and 10 queries | 86.90 | 55.35 | 2.4 | 2.4 |
+| Edits and 100 queries | 415.24 | 55.08 | 2.3 | 2.3 |
 
-The plain vector had the lower write cost. At one query the two measurements were close. At ten queries the counter saved about 31 µs per batch. That is evidence for keeping a counter on a frequently refreshed dashboard. Run the pair on your expected workload before accepting the extra state and maintenance work.
+The plain vector had the lower write cost. At one query the two measurements were close. At ten queries the counter saved about 32 µs per batch.
+
+Both layouts store the same quantities, prices and flags. The counter adds one u64 (8 bytes) for the entire dashboard. RSS measures peak resident memory for the whole process, including runtime and allocator. Blood reports it to 0.1 MiB here. The small differences between runs are much larger than the counter itself.
+
+When benchmarking a provider, record peak RSS for construction and for steady use separately. Calculate payload from stored field widths, row counts and any shared state. For variable-length data include backing buffers and dictionaries. Check how much extra capacity you reserve, especially if the collection grows repeatedly.

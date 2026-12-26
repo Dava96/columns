@@ -1,0 +1,69 @@
+namespace battle
+
+// Keep each unit's health for normal row reads. Also keep a count for
+// every HP value so moving the warning threshold touches at most 100 bins.
+@columns.SoA(with_capacity)
+struct Histogram { priv hp: Vec<u8>, priv counts: [u64; 101] }
+
+impl columns.WithCapacity for Histogram {
+    fn with_capacity(n: u64) -> Self {
+        Histogram { hp: Vec.with_capacity<u8>(n), counts: [0u64; 101] }
+    }
+}
+
+impl columns.Column<u64> for Histogram {
+    fn size(c: Self) -> u64 { c.hp.len() }
+    fn accepts(c: Self, x: u64) -> bool { x <= 100 }
+    fn add(mut c: Self, x: u64) {
+        c.hp.push(x.to_u8())
+        c.counts[x] += 1
+    }
+    fn read(c: Self, i: u64) -> u64 { c.hp[i].to_u64() }
+    fn write(mut c: Self, i: u64, x: u64) {
+        let old = c.hp[i].to_u64()
+        c.counts[old] -= 1
+        c.counts[x] += 1
+        c.hp[i] = x.to_u8()
+    }
+    fn erase(mut c: Self, i: u64) {
+        let old = c.hp[i].to_u64()
+        c.counts[old] -= 1
+        assert (try c.hp.swap_remove(i)).ok() is .Some(_)
+    }
+    fn reset(mut c: Self) {
+        c.hp.clear()
+        c.counts = [0u64; 101]
+    }
+}
+
+fn Histogram.below(c: Histogram, threshold: u8) -> u64 {
+    let limit = if threshold > 100u8 { 101u64 } else { threshold.to_u64() }
+    let result = 0u64
+    if limit <= 1 { return 0 }
+    for hp in 1..limit { result += c.counts[hp] }
+    result
+}
+
+@derive(columns.Layout)
+struct Indexed { row: Unit, health: Histogram }
+
+test "a moved tail stays counted exactly once" {
+    let rows = Indexed.new(.{})
+    for hp in [0u64,10,100,10] {
+        assert rows.push(.{ x: 1.0, y: 2.0, health: hp })
+    }
+    assert !rows.set(1,.{ x: 0.0, y: 0.0, health: 101 })
+    assert rows.swap_remove(0)
+    assert rows.get(0) is .Some(u) && u.health == 10
+    assert rows.view_of().health.below(11) == 2
+    assert rows.view_of().health.below(101) == 3
+    assert rows.set(0,.{ x: 0.0, y: 0.0, health: 0 })
+    assert rows.view_of().health.below(11) == 1
+    assert rows.swap_remove(1)
+    assert rows.view_of().health.below(100) == 0
+    assert rows.view_of().health.below(255) == 1
+    rows.clear()
+    assert rows.view_of().health.below(255) == 0
+    assert rows.push(.{ x: 0.0, y: 0.0, health: 20 })
+    assert rows.view_of().health.below(21) == 1
+}

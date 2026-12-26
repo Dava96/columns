@@ -1,0 +1,468 @@
+namespace grades
+
+// Only the english column varies. StockByte changes the public field type.
+// Both stock layouts receive valid inputs directly, without range checks.
+@derive(std.SoA)
+struct Stock { id: u64, maths: u64, english: u64 }
+
+@derive(std.SoA)
+struct StockByte { id: u64, maths: u64, english: u8 }
+
+@derive(columns.Layout)
+struct Vectors { row: Student }
+
+@derive(columns.Layout)
+struct Indexed { row: Student, english: GradeDistribution }
+
+const N: u64 = 100000
+const EDITS: u64 = 10000
+
+priv fn sample(i: u64) -> Student {
+    Student { id: i, maths: i % 101,
+        english: ((i * 7919 + 37) % 100003) % 101 }
+}
+
+@inline(never)
+priv fn wide(values: [u64], threshold: u8) -> u64 {
+    let limit = threshold.to_u64()
+    let count = 0u64
+    for mark in values { if mark >= limit { count += 1 } }
+    count
+}
+
+@inline(never)
+priv fn narrow(values: [u8], threshold: u8) -> u64 {
+    let count = 0u64
+    for mark in values { if mark >= threshold { count += 1 } }
+    count
+}
+
+@inline(never)
+priv fn indexed(mark: GradeDistribution, threshold: u8) -> u64 { mark.passing(threshold) }
+
+@inline(never)
+priv fn build_std64(n: u64) -> Stock.SoA {
+    let rows = Stock.SoA.with_capacity(n)
+    for i in 0..n {
+        let student = sample(i)
+        rows.push(move Stock { id: student.id, maths: student.maths, english: student.english })
+    }
+    rows
+}
+
+@inline(never)
+priv fn batch_std64(mut rows: Stock.SoA, edits: u64, interval: u64, salt: u64) -> u64 {
+    let n = rows.len()
+    let limit = if salt % 2 == 0 { 60u8 } else { 70u8 }
+    let sum = 0u64
+    for i in 0..edits {
+        let j = i * 7919 % n
+        let student = sample(i + salt)
+        let ok = try { rows.set(j, move Stock { id: student.id, maths: student.maths, english: student.english })?; true } catch { std.NotFound {} => false }
+        assert ok
+        if (i + 1) % interval == 0 {
+            sum += wide(rows.view_of().english,limit)
+            limit = if limit == 60u8 { 70u8 } else { 60u8 }
+        }
+    }
+    sum + rows.view_of().id[0]
+}
+
+pub fn bench_build_std64(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_std64(N).len() }
+    total
+}
+
+pub fn bench_query_std64(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_std64(N)
+    let total = 0u64
+    let limit = 60u8
+    while b.step() {
+        total += wide(rows.view_of().english,limit)
+        limit = if limit == 60u8 { 70u8 } else { 60u8 }
+    }
+    total
+}
+
+pub fn bench_writes_std64(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_std64(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_std64(mut rows,EDITS,EDITS + 1,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_once_std64(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_std64(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_std64(mut rows,EDITS,EDITS,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_ten_std64(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_std64(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_std64(mut rows,EDITS,EDITS / 10,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+@inline(never)
+priv fn build_std8(n: u64) -> StockByte.SoA {
+    let rows = StockByte.SoA.with_capacity(n)
+    for i in 0..n {
+        let student = sample(i)
+        rows.push(move StockByte { id: student.id, maths: student.maths, english: student.english.to_u8() })
+    }
+    rows
+}
+
+@inline(never)
+priv fn batch_std8(mut rows: StockByte.SoA, edits: u64, interval: u64, salt: u64) -> u64 {
+    let n = rows.len()
+    let limit = if salt % 2 == 0 { 60u8 } else { 70u8 }
+    let sum = 0u64
+    for i in 0..edits {
+        let j = i * 7919 % n
+        let student = sample(i + salt)
+        let ok = try { rows.set(j, move StockByte { id: student.id, maths: student.maths, english: student.english.to_u8() })?; true } catch { std.NotFound {} => false }
+        assert ok
+        if (i + 1) % interval == 0 {
+            sum += narrow(rows.view_of().english,limit)
+            limit = if limit == 60u8 { 70u8 } else { 60u8 }
+        }
+    }
+    sum + rows.view_of().id[0]
+}
+
+pub fn bench_build_std8(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_std8(N).len() }
+    total
+}
+
+pub fn bench_query_std8(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_std8(N)
+    let total = 0u64
+    let limit = 60u8
+    while b.step() {
+        total += narrow(rows.view_of().english,limit)
+        limit = if limit == 60u8 { 70u8 } else { 60u8 }
+    }
+    total
+}
+
+pub fn bench_writes_std8(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_std8(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_std8(mut rows,EDITS,EDITS + 1,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_once_std8(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_std8(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_std8(mut rows,EDITS,EDITS,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_ten_std8(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_std8(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_std8(mut rows,EDITS,EDITS / 10,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+@inline(never)
+priv fn build_vectors(n: u64) -> Vectors.Rows {
+    let rows = Vectors.new(capacity: n)
+    for i in 0..n {
+        let student = sample(i)
+        assert rows.push(student)
+    }
+    rows
+}
+
+@inline(never)
+priv fn batch_vectors(mut rows: Vectors.Rows, edits: u64, interval: u64, salt: u64) -> u64 {
+    let n = rows.len()
+    let limit = if salt % 2 == 0 { 60u8 } else { 70u8 }
+    let sum = 0u64
+    for i in 0..edits {
+        let j = i * 7919 % n
+        let student = sample(i + salt)
+        assert rows.set(j,student)
+        if (i + 1) % interval == 0 {
+            sum += wide(rows.view_of().english,limit)
+            limit = if limit == 60u8 { 70u8 } else { 60u8 }
+        }
+    }
+    sum + rows.view_of().id[0]
+}
+
+pub fn bench_build_vectors(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_vectors(N).len() }
+    total
+}
+
+pub fn bench_query_vectors(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_vectors(N)
+    let total = 0u64
+    let limit = 60u8
+    while b.step() {
+        total += wide(rows.view_of().english,limit)
+        limit = if limit == 60u8 { 70u8 } else { 60u8 }
+    }
+    total
+}
+
+pub fn bench_writes_vectors(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_vectors(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_vectors(mut rows,EDITS,EDITS + 1,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_once_vectors(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_vectors(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_vectors(mut rows,EDITS,EDITS,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_ten_vectors(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_vectors(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_vectors(mut rows,EDITS,EDITS / 10,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+@inline(never)
+priv fn build_codec(n: u64) -> Results.Rows {
+    let rows = Results.new(capacity: n)
+    for i in 0..n {
+        let student = sample(i)
+        assert rows.push(student)
+    }
+    rows
+}
+
+@inline(never)
+priv fn batch_codec(mut rows: Results.Rows, edits: u64, interval: u64, salt: u64) -> u64 {
+    let n = rows.len()
+    let limit = if salt % 2 == 0 { 60u8 } else { 70u8 }
+    let sum = 0u64
+    for i in 0..edits {
+        let j = i * 7919 % n
+        let student = sample(i + salt)
+        assert rows.set(j,student)
+        if (i + 1) % interval == 0 {
+            sum += narrow(rows.view_of().english.values(),limit)
+            limit = if limit == 60u8 { 70u8 } else { 60u8 }
+        }
+    }
+    sum + rows.view_of().id[0]
+}
+
+pub fn bench_build_codec(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_codec(N).len() }
+    total
+}
+
+pub fn bench_query_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N)
+    let total = 0u64
+    let limit = 60u8
+    while b.step() {
+        total += narrow(rows.view_of().english.values(),limit)
+        limit = if limit == 60u8 { 70u8 } else { 60u8 }
+    }
+    total
+}
+
+pub fn bench_writes_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_codec(mut rows,EDITS,EDITS + 1,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_once_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_codec(mut rows,EDITS,EDITS,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_ten_codec(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_codec(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_codec(mut rows,EDITS,EDITS / 10,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+@inline(never)
+priv fn build_histogram(n: u64) -> Indexed.Rows {
+    let rows = Indexed.new(capacity: n)
+    for i in 0..n {
+        let student = sample(i)
+        assert rows.push(student)
+    }
+    rows
+}
+
+@inline(never)
+priv fn batch_histogram(mut rows: Indexed.Rows, edits: u64, interval: u64, salt: u64) -> u64 {
+    let n = rows.len()
+    let limit = if salt % 2 == 0 { 60u8 } else { 70u8 }
+    let sum = 0u64
+    for i in 0..edits {
+        let j = i * 7919 % n
+        let student = sample(i + salt)
+        assert rows.set(j,student)
+        if (i + 1) % interval == 0 {
+            sum += indexed(rows.view_of().english,limit)
+            limit = if limit == 60u8 { 70u8 } else { 60u8 }
+        }
+    }
+    sum + rows.view_of().id[0]
+}
+
+pub fn bench_build_histogram(mut b: std.perf.Bencher) -> u64 {
+    let total = 0u64
+    while b.step() { total += build_histogram(N).len() }
+    total
+}
+
+pub fn bench_query_histogram(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_histogram(N)
+    let total = 0u64
+    let limit = 60u8
+    while b.step() {
+        total += indexed(rows.view_of().english,limit)
+        limit = if limit == 60u8 { 70u8 } else { 60u8 }
+    }
+    total
+}
+
+pub fn bench_writes_histogram(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_histogram(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_histogram(mut rows,EDITS,EDITS + 1,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_once_histogram(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_histogram(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_histogram(mut rows,EDITS,EDITS,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+pub fn bench_ten_histogram(mut b: std.perf.Bencher) -> u64 {
+    let rows = build_histogram(N)
+    let total = 0u64
+    let salt = 0u64
+    while b.step() {
+        total += batch_histogram(mut rows,EDITS,EDITS / 10,salt)
+        salt = (salt + 17) % 101
+    }
+    total
+}
+
+test "grades layouts agree for every threshold and after scattered edits" {
+    let n = 257u64
+    let std64 = build_std64(n)
+    let std8 = build_std8(n)
+    let vectors = build_vectors(n)
+    let codec = build_codec(n)
+    let histogram = build_histogram(n)
+    for t in 0..102 {
+        let limit = t.to_u8()
+        let expected = 0u64
+        for i in 0..n {
+            let mark = sample(i).english
+            if mark >= t { expected += 1 }
+        }
+        assert wide(std64.view_of().english,limit) == expected
+        assert narrow(std8.view_of().english,limit) == expected
+        assert wide(vectors.view_of().english,limit) == expected
+        assert narrow(codec.view_of().english.values(),limit) == expected
+        assert indexed(histogram.view_of().english,limit) == expected
+        assert passing(codec,limit) == expected
+    }
+    for interval in [101u64,100,10,1] {
+        let salt = interval + 37
+        let expected = batch_std64(mut std64,100,interval,salt)
+        assert batch_std8(mut std8,100,interval,salt) == expected
+        assert batch_vectors(mut vectors,100,interval,salt) == expected
+        assert batch_codec(mut codec,100,interval,salt) == expected
+        assert batch_histogram(mut histogram,100,interval,salt) == expected
+        for i in 0..100 {
+            let j = i * 7919 % n
+            let wanted = sample(i + salt)
+            assert std64.view_of().english[j] == wanted.english
+            assert std8.view_of().english[j].to_u64() == wanted.english
+            assert vectors.get(j) is .Some(a) && a.english == wanted.english
+            assert codec.get(j) is .Some(b) && b.english == wanted.english
+            assert histogram.get(j) is .Some(c) && c.english == wanted.english
+        }
+    }
+}

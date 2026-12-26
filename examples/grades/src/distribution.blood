@@ -1,0 +1,66 @@
+namespace grades
+
+@columns.SoA(with_capacity)
+struct GradeDistribution { priv marks: Vec<u8>, priv counts: [u64; 101] }
+
+impl columns.WithCapacity for GradeDistribution {
+    fn with_capacity(n: u64) -> Self {
+        GradeDistribution { marks: Vec.with_capacity<u8>(n), counts: [0u64; 101] }
+    }
+}
+
+impl columns.Column<u64> for GradeDistribution {
+    fn size(c: Self) -> u64 { c.marks.len() }
+    fn accepts(c: Self, x: u64) -> bool { x <= 100 }
+    fn add(mut c: Self, x: u64) {
+        c.marks.push(x.to_u8())
+        c.counts[x] += 1
+    }
+    fn read(c: Self, i: u64) -> u64 { c.marks[i].to_u64() }
+    fn write(mut c: Self, i: u64, x: u64) {
+        let old = c.marks[i].to_u64()
+        c.counts[old] -= 1
+        c.counts[x] += 1
+        c.marks[i] = x.to_u8()
+    }
+    fn erase(mut c: Self, i: u64) {
+        let old = c.marks[i].to_u64()
+        c.counts[old] -= 1
+        assert (try c.marks.swap_remove(i)).ok() is .Some(_)
+    }
+    fn reset(mut c: Self) {
+        c.marks.clear()
+        c.counts = [0u64; 101]
+    }
+}
+
+fn GradeDistribution.passing(c: GradeDistribution, pass_mark: u8) -> u64 {
+    if pass_mark > 100 { return 0 }
+    let result = 0u64
+    for mark in pass_mark.to_u64()..101 { result += c.counts[mark] }
+    result
+}
+
+@derive(columns.Layout)
+struct Sheet {
+    row: Student,
+    maths: columns.Encoded<u8,Grade>,
+    english: GradeDistribution,
+}
+
+test "rejected edits, swap removal and reuse preserve the distribution" {
+    let rows = Sheet.new(.{})
+    assert rows.push(.{ id: 1, maths: 80, english: 0 })
+    assert rows.push(.{ id: 2, maths: 75, english: 100 })
+    assert !rows.set(1,.{ id: 2, maths: 101, english: 0 })
+    assert !rows.set(1,.{ id: 2, maths: 85, english: 101 })
+    assert rows.get(1) is .Some(s) && s.maths == 75 && s.english == 100
+    assert rows.view_of().english.passing(0) == 2
+    assert rows.swap_remove(0)
+    assert rows.view_of().english.passing(100) == 1
+    assert rows.view_of().english.passing(101) == 0
+    rows.clear()
+    assert rows.view_of().english.passing(0) == 0
+    assert rows.push(.{ id: 3, maths: 100, english: 60 })
+    assert rows.view_of().english.passing(60) == 1
+}

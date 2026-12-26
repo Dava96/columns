@@ -1,0 +1,4 @@
+Package {
+    name: "grades", src: "src", entry: "grades.main", caps: [],
+    deps: [Dep { name: "columns", source: .Path { path: "../.." } }]
+}
