@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Columns for Blood · Monthly sales report</title>
 <meta name="description" content="Explore country IDs and timestamp offsets in a monthly sales report built with Columns for Blood.">
-<link rel="stylesheet" href="style.css?v=6">
-<script defer src="demo.js?v=6"></script>
+<link rel="stylesheet" href="style.css?v=7">
+<script defer src="demo.js?v=7"></script>
 </head>
 <body>
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -56,12 +56,19 @@ store <mark>smaller values</mark> and speed up <mark>repeated queries</mark>.</p
 <span>str · 24 bytes</span><div id="stringSlots" aria-hidden="true"></div>
 <span>u8 · 1 byte</span><div aria-hidden="true"><i class="singleByte"></i></div>
 </div>
-<p class="key">Each block is one byte. On the tested Blood build, each string slot takes 24 bytes even when the country repeats.</p>
+<p class="key">Each block is one byte. “United Kingdom” is 14 bytes of UTF-8 text. On this Blood build, each <code>str</code> slot takes 24 bytes. A one-byte ID saves 23 bytes per order.</p>
 <p class="encoded" id="countrySaving"></p>
 <p class="note">This comparison covers the country vector. The shared dictionary also uses memory for the distinct names and lookup table.</p>
 </div>
 <h3 class="eyebrow">Time storage</h3>
 <p class="key" id="origin"></p>
+<div id="timeComparison">
+<p class="note">Sarah’s order, three ways. Each block represents one byte.</p>
+<div id="timeRows"></div>
+<p class="key">The offset saves 20 bytes compared with the ISO text alone. The Blood benchmark starts with an 8-byte Unix timestamp, so its saving is <span class="encoded">4 bytes per order (50%)</span>.</p>
+<p class="encoded" id="timeSaving"></p>
+<p class="note">These figures cover the timestamp values only. The report stores the month boundaries once.</p>
+</div>
 <div id="monthRange" hidden>
 <p class="key">January has 31 × 86,400,000 = 2,678,400,000 milliseconds. Even a 31-day month uses only <span class="encoded">62.4%</span> of the <code>u32</code> range.</p>
 <div class="meter" aria-hidden="true" style="margin-top:12px"><div id="monthFill" style="background:var(--bs-red)"></div></div>

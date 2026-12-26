@@ -72,10 +72,14 @@ h3 { color:var(--bright); font-size:20px; margin:5px 0 }
 #saving { margin-bottom:4px }
 .panel > h3.eyebrow { margin-top:24px }
 .byteScale { display:grid; grid-template-columns:max-content 1fr; gap:5px 12px; align-items:center; margin:16px 0; font-size:14px }
-.byteScale div { display:grid; grid-template-columns:repeat(24,1fr); gap:2px }
-.byteScale i { background:#827d7e; height:15px }
-.byteScale .singleByte { background:var(--bs-red) }
-#countrySaving { margin:10px 0 4px }
+.byteScale div,.timeBytes { display:grid; grid-template-columns:repeat(24,1fr); gap:2px }
+.byteScale i,.timeBytes i { background:#827d7e; height:15px }
+.byteScale .singleByte,.timeRow.active i { background:var(--bs-red) }
+.timeRow { margin:14px 0 }
+.timeHeading { display:flex; justify-content:space-between; gap:8px; font-size:14px; color:var(--muted) }
+.timeRow.active .timeHeading,.timeRow.active code { color:var(--bright) }
+.timeBytes { margin-top:5px }
+#timeSaving,#countrySaving { margin:10px 0 4px }
 .key { margin:5px 0; color:#ccc }
 .orders { margin:18px 0 }
 .orders td:first-child { text-align:left }

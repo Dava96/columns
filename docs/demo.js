@@ -10,7 +10,36 @@ const sample = [
 ];
 const buttons = [...document.querySelectorAll("[data-mode]")];
 const bars = Array.from({length: 31}, () => el("bars").appendChild(document.createElement("i")));
-for (let i = 0; i < 24; i++) el("stringSlots").append(document.createElement("i"));
+function drawBytes(container, bytes) {
+  for (let i = 0; i < bytes; i++) container.append(document.createElement("i"));
+}
+drawBytes(el("stringSlots"), 24);
+
+const elapsed = sample[1][2];
+const unix = start + elapsed;
+const iso = new Date(unix).toISOString();
+const representations = [
+  ["ISO text (UTF-8)", iso, new TextEncoder().encode(iso).length],
+  ["Unix ms (u64)", unix, 8],
+  ["ms into January (u32)", elapsed, 4]
+];
+for (const [label, value, bytes] of representations) {
+  const row = document.createElement("div");
+  row.className = "timeRow";
+  const heading = document.createElement("div");
+  heading.className = "timeHeading";
+  const count = document.createElement("span");
+  count.textContent = bytes + " bytes";
+  heading.append(label, count);
+  const code = document.createElement("code");
+  code.textContent = value;
+  const scale = document.createElement("div");
+  scale.className = "timeBytes";
+  scale.setAttribute("aria-hidden", "true");
+  drawBytes(scale, bytes);
+  row.append(heading, code, scale);
+  el("timeRows").append(row);
+}
 let mode = 3;
 let countries, timestamps, dictionary;
 
@@ -63,6 +92,12 @@ function showLayout() {
   el("origin").textContent = offsets
     ? "Midnight on 1 January UTC is zero. Sarah’s 1500 means 1.5 seconds into January, at 00:00:01.500. Each order needs just 4 bytes for the time."
     : "Sarah’s 1767225601500 counts milliseconds since 1 January 1970 UTC. Each timestamp takes 8 bytes. Switch on time offsets to count from the start of this month.";
+  document.querySelectorAll(".timeRow").forEach((row, i) => {
+    row.classList.toggle("active", i === (offsets ? 2 : 1));
+  });
+  el("timeSaving").textContent = "For " + format(n) + " orders, offsets save " +
+    format((representations[0][2] - 4) * n) + " bytes compared with ISO text or " +
+    format(4 * n) + " bytes compared with u64 timestamps.";
   el("monthRange").hidden = !offsets;
   el("monthFill").style.width = (31 * dayMs / 2 ** 32 * 100) + "%";
   const width = 64 - (ids ? 23 : 0) - (offsets ? 4 : 0);
