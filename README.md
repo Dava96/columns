@@ -11,7 +11,7 @@ Tested on **Blood 0.0.26**. The library uses only the standard library and reque
 Run inside your Blood application.
 
 ```sh
-blood pkg add github:Dava96/columns@v0.1.0
+blood pkg add github:Dava96/columns@628ab1273dc81fbca963523af2c2eb59dc1a4c7d
 blood check
 ```
 
