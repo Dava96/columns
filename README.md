@@ -4,7 +4,7 @@ Columns gives developers field-level control over structure-of-arrays storage in
 
 [View the visualisation](https://columns.bloodpkgs.org/)
 
-Tested on **Blood 0.0.23**. The library uses only the standard library and requests no host capabilities.
+Tested on **Blood 0.0.26**. The library uses only the standard library and requests no host capabilities.
 
 ## Install
 

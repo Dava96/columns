@@ -19,7 +19,7 @@ pub impl<S,C> WithCapacity for Encoded<S,C> {
     fn with_capacity(n: u64) -> Self { Encoded<S,C> { data: Vec.with_capacity<S>(n) } }
 }
 
-pub impl<T,S,C: Codec<T,S>> Column<T> for Encoded<S,C> {
+pub impl<T,S: std.Storable,C: Codec<T,S>> Column<T> for Encoded<S,C> {
     fn size(c: Self) -> u64 { c.data.len() }
     fn accepts(c: Self, x: T) -> bool { Codec.accepts<C>(x) }
     fn add(mut c: Self, x: T) { c.data.push(move Codec.encode<C>(x)) }

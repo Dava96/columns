@@ -67,7 +67,7 @@ The [worked example](../examples/quickstart/README.md) combines a quantity codec
 
 ## Store one encoded value per row
 
-If each logical value maps independently to one stored value, implement [Codec<T,S>](../src/encoded.blood) in your application. T is the logical type and S is the element type of the backing vector. The [runnable example](../examples/quickstart/src/quantities.blood) uses only this package and the standard library.
+If each logical value maps independently to one stored value, implement [Codec<T,S>](../src/encoded.blood) in your application. T is the logical type and S is the element type of the backing vector and must implement `std.Storable`. The [runnable example](../examples/quickstart/src/quantities.blood) uses only this package and the standard library.
 
 ```blood
 namespace quantities
