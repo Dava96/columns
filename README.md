@@ -1,5 +1,7 @@
 # columns
 
+[![BloodPkg](https://bloodpkg.org/badge/dava96/columns.svg)](https://bloodpkg.org/pkg/dava96/columns/)
+
 Columns gives developers field-level control over structure-of-arrays storage in Blood. By leveraging knowledge of their data and access patterns, developers can reduce memory consumption and accelerate specific queries whilst preserving ordinary Blood structs.
 
 [View the visualisation](https://columns.bloodpkgs.org/)
